@@ -69,7 +69,7 @@ export const professionals: ProfessionalProfile[] = [
     categoryIds: ['c1'], skills: ['Maçonnerie', 'Béton armé', 'Fondations', 'Dallage', 'Carrelage'],
     yearsExperience: 15, cityId: 'city1', neighborhoodId: 'n2', serviceAreas: ['Matadi', 'Boma'],
     availability: 'AVAILABLE', verification: 'VERIFIED', providerType: 'COMPANY', plan: 'BUSINESS',
-    rating: 4.8, reviewsCount: 23, startingPrice: { amount: 50, currency: 'USD' },
+    rating: 4.8, reviewsCount: 23, startingPrice: { amount: 25000, currency: 'CDF' },
     phone: '+243890000001', whatsapp: '+243890000001',
     portfolio: [
       { id: 'po1', title: 'Villa à Quartier Plateau', imageUrl: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=800&q=85' },
@@ -84,7 +84,7 @@ export const professionals: ProfessionalProfile[] = [
     categoryIds: ['c2'], skills: ['Installation électrique', 'Dépannage', 'Mise aux normes', 'Domotique'],
     yearsExperience: 8, cityId: 'city1', neighborhoodId: 'n1', serviceAreas: ['Matadi', 'Boma'],
     availability: 'AVAILABLE', verification: 'VERIFIED', providerType: 'INDIVIDUAL', plan: 'PREMIUM',
-    rating: 4.9, reviewsCount: 31, startingPrice: { amount: 25, currency: 'USD' },
+    rating: 4.9, reviewsCount: 31, startingPrice: { amount: 15000, currency: 'CDF' },
     phone: '+243890000002', whatsapp: '+243890000002',
     portfolio: [
       { id: 'po3', title: 'Tableau électrique résidentiel', imageUrl: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=800&q=85' },
@@ -127,7 +127,7 @@ export const professionals: ProfessionalProfile[] = [
     categoryIds: ['c4'], skills: ['Réparation PC', 'Réseaux', 'Windows', 'Linux', 'Sites web'],
     yearsExperience: 7, cityId: 'city1', neighborhoodId: 'n1', serviceAreas: ['Matadi', 'Boma'],
     availability: 'AVAILABLE', verification: 'NOT_SUBMITTED', providerType: 'INDIVIDUAL', plan: 'GRATUIT',
-    rating: 4.3, reviewsCount: 8, startingPrice: { amount: 10, currency: 'USD' },
+    rating: 4.3, reviewsCount: 8, startingPrice: { amount: 30000, currency: 'CDF' },
     phone: '+243890000005', whatsapp: '+243890000005',
     portfolio: [],
     profileViews: 93, joinedAt: '2025-11-02',
@@ -138,7 +138,7 @@ export const professionals: ProfessionalProfile[] = [
     categoryIds: ['c6'], skills: ['Transport', 'Déménagement', 'Logistique'],
     yearsExperience: 12, cityId: 'city1', neighborhoodId: 'n5', serviceAreas: ['Matadi', 'Boma', 'Mbanza-Ngungu'],
     availability: 'AVAILABLE', verification: 'VERIFIED', providerType: 'COMPANY', plan: 'SPONSORISÉ',
-    rating: 4.6, reviewsCount: 19, startingPrice: { amount: 35, currency: 'USD' },
+    rating: 4.6, reviewsCount: 19, startingPrice: { amount: 60000, currency: 'CDF' },
     phone: '+243890000006', whatsapp: '+243890000006',
     portfolio: [
       { id: 'po7', title: 'Déménagement bureau', imageUrl: 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?auto=format&fit=crop&w=800&q=85' },
@@ -245,4 +245,4 @@ export const subscriptionPlans = [
 ];
 
 export const formatPrice = (amount: number, currency: 'CDF' | 'USD') =>
-  currency === 'USD' ? `${amount.toLocaleString('en-US')} $` : `${amount.toLocaleString('fr-FR')} FC`;
+  `${Math.round(currency === 'USD' ? amount * 2800 : amount).toLocaleString('fr-FR')} FC`;

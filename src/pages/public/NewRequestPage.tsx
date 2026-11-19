@@ -26,7 +26,7 @@ export function NewRequestPage() {
   const [description, setDescription] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
-  const [currency, setCurrency] = useState<'USD' | 'CDF'>('USD');
+  const [currency, setCurrency] = useState<'CDF'>('CDF');
   const [hasBudget, setHasBudget] = useState(false);
   const [desiredDate, setDesiredDate] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -178,8 +178,7 @@ export function NewRequestPage() {
                   </div>
                   <div>
                     <label className="label">Devise</label>
-                    <select value={currency} onChange={(e) => setCurrency(e.target.value as 'USD' | 'CDF')} className="input">
-                      <option value="USD">USD ($)</option>
+                    <select value={currency} onChange={(e) => setCurrency(e.target.value as 'CDF')} className="input">
                       <option value="CDF">CDF (FC)</option>
                     </select>
                   </div>

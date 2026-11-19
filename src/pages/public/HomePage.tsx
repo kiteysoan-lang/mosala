@@ -38,17 +38,18 @@ export function HomePage() {
           <img
             src="https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=1800&q=88"
             alt=""
-            className="h-full w-full object-cover object-[72%_40%]"
+            className="h-full w-full object-cover object-[68%_42%]"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-primary-700 via-primary-700/90 to-primary-700/20" />
-          <div className="absolute inset-0 bg-primary-700/10" />
+          <div className="absolute inset-0 bg-primary-700/65" />
+          <div className="absolute inset-0 bg-gradient-to-r from-primary-700 via-primary-700/92 to-primary-700/25" />
+          <div className="absolute inset-y-0 left-0 w-full bg-primary-700/20 sm:w-3/5" />
         </div>
-        <div className="section relative py-12 sm:py-16">
-          <div className="max-w-xl">
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold leading-[1.05] tracking-tight">
+        <div className="section relative py-12 sm:py-16 lg:py-20">
+          <div className="max-w-xl rounded-r-2xl">
+            <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-white drop-shadow-[0_2px_8px_rgba(10,26,48,0.55)] sm:text-5xl">
               Trouvez le professionnel qu'il vous faut.
             </h1>
-            <p className="mt-4 text-base sm:text-lg text-white/90 max-w-lg">
+            <p className="mt-4 max-w-lg text-base text-white drop-shadow-[0_1px_5px_rgba(10,26,48,0.65)] sm:text-lg">
               Artisans, experts et services de qualité à Matadi et partout au Kongo-Central.
             </p>
 

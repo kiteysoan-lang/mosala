@@ -27,7 +27,7 @@ export function ProviderServices() {
 }
 
 export function ProviderRates() {
-  return <div><PageHeader title="Mes tarifs" subtitle="Définissez vos prix indicatifs." action={<button className="btn-primary">Enregistrer</button>}/><div className="card max-w-3xl p-6"><Table headers={['Service','Prix minimum','Devise','Mode']} rows={[['Maçonnerie générale','50','USD','À convenir'],['Construction résidentielle','500','USD','Projet'],['Dallage','15','USD','À convenir']]} /><div className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-500">Les tarifs sont indicatifs. Le montant final est confirmé dans chaque devis.</div></div></div>;
+  return <div><PageHeader title="Mes tarifs" subtitle="Définissez vos prix indicatifs." action={<button className="btn-primary">Enregistrer</button>}/><div className="card max-w-3xl p-6"><Table headers={['Service','Prix minimum','Devise','Mode']} rows={[['Maçonnerie générale','25 000','FC','À convenir'],['Construction résidentielle','500 000','FC','Projet'],['Dallage','75 000','FC','À convenir']]} /><div className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-500">Les tarifs sont indicatifs. Le montant final est confirmé dans chaque devis.</div></div></div>;
 }
 
 export function ProviderRequests() {

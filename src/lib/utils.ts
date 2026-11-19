@@ -29,9 +29,8 @@ export function timeAgo(iso: string): string {
 }
 
 export function formatPrice(amount: number, currency: 'CDF' | 'USD'): string {
-  return currency === 'USD'
-    ? `${amount.toLocaleString('en-US')} $`
-    : `${amount.toLocaleString('fr-FR')} FC`;
+  const cdfAmount = currency === 'USD' ? amount * 2800 : amount;
+  return `${Math.round(cdfAmount).toLocaleString('fr-FR')} FC`;
 }
 
 export function statusLabel(status: string): string {
