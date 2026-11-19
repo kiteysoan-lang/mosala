@@ -64,6 +64,7 @@ export const neighborhoods: Neighborhood[] = [
 export const professionals: ProfessionalProfile[] = [
   {
     id: 'p1', slug: 'jean-pierre-mvula', displayName: 'Jean-Pierre Mvula', profession: 'Maçon entrepreneur',
+    photo: 'https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=600&q=85',
     bio: "Plus de 15 ans d'expérience dans la construction résidentielle et commerciale à Matadi. Spécialiste des fondations, dallages et maçonnerie générale.",
     categoryIds: ['c1'], skills: ['Maçonnerie', 'Béton armé', 'Fondations', 'Dallage', 'Carrelage'],
     yearsExperience: 15, cityId: 'city1', neighborhoodId: 'n2', serviceAreas: ['Matadi', 'Boma'],
@@ -71,13 +72,14 @@ export const professionals: ProfessionalProfile[] = [
     rating: 4.8, reviewsCount: 23, startingPrice: { amount: 50, currency: 'USD' },
     phone: '+243890000001', whatsapp: '+243890000001',
     portfolio: [
-      { id: 'po1', title: 'Villa à Quartier Plateau', imageUrl: 'https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg?auto=compress&cs=tinysrgb&w=800' },
-      { id: 'po2', title: 'Immeuble commercial', imageUrl: 'https://images.pexels.com/photos/323780/pexels-photo-323780.jpeg?auto=compress&cs=tinysrgb&w=800' },
+      { id: 'po1', title: 'Villa à Quartier Plateau', imageUrl: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=800&q=85' },
+      { id: 'po2', title: 'Immeuble commercial', imageUrl: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=85' },
     ],
     profileViews: 412, joinedAt: '2025-08-12',
   },
   {
     id: 'p2', slug: 'marie-kabenga', displayName: 'Marie Kabenga', profession: 'Électricienne certifiée',
+    photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=600&q=85',
     bio: 'Électricienne diplômée, intervient pour installations neuves, mises aux normes et dépannages. Intervient à Matadi et Boma.',
     categoryIds: ['c2'], skills: ['Installation électrique', 'Dépannage', 'Mise aux normes', 'Domotique'],
     yearsExperience: 8, cityId: 'city1', neighborhoodId: 'n1', serviceAreas: ['Matadi', 'Boma'],
@@ -85,12 +87,13 @@ export const professionals: ProfessionalProfile[] = [
     rating: 4.9, reviewsCount: 31, startingPrice: { amount: 25, currency: 'USD' },
     phone: '+243890000002', whatsapp: '+243890000002',
     portfolio: [
-      { id: 'po3', title: 'Tableau électrique résidentiel', imageUrl: 'https://images.pexels.com/photos/8005088/pexels-photo-8005088.jpeg?auto=compress&cs=tinysrgb&w=800' },
+      { id: 'po3', title: 'Tableau électrique résidentiel', imageUrl: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=800&q=85' },
     ],
     profileViews: 287, joinedAt: '2025-09-03',
   },
   {
     id: 'p3', slug: 'antoine-lukusa', displayName: 'Antoine Lukusa', profession: 'Plombier sanitaire',
+    photo: 'https://images.unsplash.com/photo-1581094794329-c8112a89af12?auto=format&fit=crop&w=600&q=85',
     bio: 'Plombier expérimenté pour installations sanitaires, recherche de fuites et assainissement. Disponible rapidement sur Matadi.',
     categoryIds: ['c3'], skills: ['Plomberie', 'Sanitaire', 'Recherche de fuites', 'Assainissement'],
     yearsExperience: 10, cityId: 'city1', neighborhoodId: 'n3', serviceAreas: ['Matadi'],
@@ -98,12 +101,13 @@ export const professionals: ProfessionalProfile[] = [
     rating: 4.5, reviewsCount: 12, startingPrice: { amount: 15000, currency: 'CDF' },
     phone: '+243890000003', whatsapp: '+243890000003',
     portfolio: [
-      { id: 'po4', title: 'Rénovation salle de bain', imageUrl: 'https://images.pexels.com/photos/6529119/pexels-photo-6529119.jpeg?auto=compress&cs=tinysrgb&w=800' },
+      { id: 'po4', title: 'Rénovation salle de bain', imageUrl: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=800&q=85' },
     ],
     profileViews: 156, joinedAt: '2025-10-01',
   },
   {
     id: 'p4', slug: 'grace-mwamba', displayName: 'Grâce Mwamba', profession: 'Coiffeuse-styliste à domicile',
+    photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=85',
     bio: 'Coiffeuse professionnelle, je me déplace à domicile pour tresses, colorations et soins capillaires.',
     categoryIds: ['c5'], skills: ['Tresses', 'Coloration', 'Soins capillaires', 'Mèches'],
     yearsExperience: 6, cityId: 'city1', neighborhoodId: 'n4', serviceAreas: ['Matadi'],
@@ -111,13 +115,14 @@ export const professionals: ProfessionalProfile[] = [
     rating: 5.0, reviewsCount: 47, startingPrice: { amount: 8000, currency: 'CDF' },
     phone: '+243890000004', whatsapp: '+243890000004',
     portfolio: [
-      { id: 'po5', title: 'Tresses courtes', imageUrl: 'https://images.pexels.com/photos/3993454/pexels-photo-3993454.jpeg?auto=compress&cs=tinysrgb&w=800' },
-      { id: 'po6', title: 'Coiffure mariage', imageUrl: 'https://images.pexels.com/photos/3992874/pexels-photo-3992874.jpeg?auto=compress&cs=tinysrgb&w=800' },
+      { id: 'po5', title: 'Tresses courtes', imageUrl: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=85' },
+      { id: 'po6', title: 'Coiffure mariage', imageUrl: 'https://images.unsplash.com/photo-1560869713-7d0a29430803?auto=format&fit=crop&w=800&q=85' },
     ],
     profileViews: 521, joinedAt: '2025-07-20',
   },
   {
     id: 'p5', slug: 'patrick-ndombe', displayName: 'Patrick Ndombe', profession: 'Technicien informatique',
+    photo: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=600&q=85',
     bio: "Réparation d'ordinateurs, installation de logiciels, maintenance de réseaux et création de sites web pour PME.",
     categoryIds: ['c4'], skills: ['Réparation PC', 'Réseaux', 'Windows', 'Linux', 'Sites web'],
     yearsExperience: 7, cityId: 'city1', neighborhoodId: 'n1', serviceAreas: ['Matadi', 'Boma'],
@@ -136,7 +141,7 @@ export const professionals: ProfessionalProfile[] = [
     rating: 4.6, reviewsCount: 19, startingPrice: { amount: 35, currency: 'USD' },
     phone: '+243890000006', whatsapp: '+243890000006',
     portfolio: [
-      { id: 'po7', title: 'Déménagement bureau', imageUrl: 'https://images.pexels.com/photos/2649398/pexels-photo-2649398.jpeg?auto=compress&cs=tinysrgb&w=800' },
+      { id: 'po7', title: 'Déménagement bureau', imageUrl: 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?auto=format&fit=crop&w=800&q=85' },
     ],
     profileViews: 198, joinedAt: '2025-06-15',
   },

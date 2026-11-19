@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Facebook, Twitter, Instagram, Linkedin, Mail, Phone, MapPin } from 'lucide-react';
+import { Facebook, Youtube, Instagram, Linkedin, Mail, Phone, MapPin } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 
 export function Footer() {
@@ -13,7 +13,7 @@ export function Footer() {
               La marketplace des services professionnels. Les compétences trouvent leur marché.
             </p>
             <div className="mt-4 flex gap-2">
-              {[Facebook, Twitter, Instagram, Linkedin].map((Icon, i) => (
+              {[Facebook, Youtube, Instagram, Linkedin].map((Icon, i) => (
                 <a key={i} href="#" className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-600 hover:bg-primary-700 transition-colors" aria-label="Réseau social">
                   <Icon className="h-4 w-4" />
                 </a>

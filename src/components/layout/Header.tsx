@@ -61,9 +61,6 @@ export function Header() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
-          <Link to="/recherche" className="btn-ghost p-2.5" aria-label="Rechercher">
-            <Search className="h-5 w-5" />
-          </Link>
           <Link to="/client/notifications" className="btn-ghost relative p-2.5" aria-label="Notifications">
             <Bell className="h-5 w-5" />
             <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-500 ring-2 ring-white" />
@@ -96,7 +93,8 @@ export function Header() {
               </div>
             )}
           </div>
-          <Link to="/demande/nouvelle" className="btn-accent">Demande de devis</Link>
+          <Link to="/login" className="btn-outline">Connexion</Link>
+          <Link to="/register" className="btn-accent">Inscription</Link>
         </div>
 
         <button className="lg:hidden btn-ghost p-2" onClick={() => setOpen((v) => !v)} aria-label="Menu">

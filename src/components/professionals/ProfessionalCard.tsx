@@ -14,7 +14,7 @@ export function ProfessionalCard({ profile, sponsored = false }: { profile: Prof
       to={`/professionnels/${profile.slug}`}
       className="card group flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover"
     >
-      <div className="relative aspect-[4/2.4] bg-gradient-to-br from-primary-50 to-accent-50">
+      <div className="relative aspect-[16/9] bg-gradient-to-br from-primary-50 to-accent-50">
         {profile.photo ? (
           <img src={profile.photo} alt={profile.displayName} className="h-full w-full object-cover" />
         ) : (

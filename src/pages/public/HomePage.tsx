@@ -33,26 +33,28 @@ export function HomePage() {
   return (
     <div>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-primary-500 via-primary-600 to-primary-700 text-white">
-        <div className="absolute inset-0 opacity-10" style={{
-          backgroundImage: 'radial-gradient(circle at 20% 30%, white 1px, transparent 1px), radial-gradient(circle at 70% 60%, white 1px, transparent 1px)',
-          backgroundSize: '48px 48px',
-        }} />
-        <div className="section relative py-16 sm:py-24">
-          <div className="max-w-3xl">
-            <span className="badge bg-white/10 text-white backdrop-blur">
-              <MapPin className="h-3.5 w-3.5" /> Pilote à Matadi — Kongo-Central
-            </span>
-            <h1 className="mt-4 font-display text-4xl sm:text-5xl font-extrabold leading-tight tracking-tight">
+      <section className="relative overflow-hidden bg-primary-700 text-white">
+        <div className="absolute inset-0">
+          <img
+            src="https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?auto=format&fit=crop&w=1800&q=88"
+            alt=""
+            className="h-full w-full object-cover object-[72%_40%]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-primary-700 via-primary-700/90 to-primary-700/20" />
+          <div className="absolute inset-0 bg-primary-700/10" />
+        </div>
+        <div className="section relative py-12 sm:py-16">
+          <div className="max-w-xl">
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold leading-[1.05] tracking-tight">
               Trouvez le professionnel qu'il vous faut.
             </h1>
-            <p className="mt-4 text-lg text-primary-100 max-w-2xl">
+            <p className="mt-4 text-base sm:text-lg text-white/90 max-w-lg">
               Artisans, experts et services de qualité à Matadi et partout au Kongo-Central.
             </p>
 
             {/* Search bar */}
-            <form onSubmit={handleSearch} className="mt-8 card p-2 sm:p-3 bg-white text-ink-700 shadow-card-hover">
-              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <form onSubmit={handleSearch} className="mt-7 rounded-2xl border border-white/20 bg-white p-2 text-ink-700 shadow-card-hover">
+              <div className="grid gap-1 sm:grid-cols-[1.15fr_.7fr_.8fr_auto]">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
                   <input
@@ -94,54 +96,45 @@ export function HomePage() {
       </section>
 
       {/* Catégories populaires */}
-      <section className="section py-14">
-        <div className="flex items-end justify-between mb-8">
+      <section className="section py-10">
+        <div className="flex items-end justify-between mb-5">
           <div>
-            <h2 className="font-display text-2xl font-bold text-ink-700">Catégories populaires</h2>
-            <p className="mt-1 text-sm text-ink-500">Explorez les métiers disponibles sur MOSALA.</p>
+            <h2 className="border-l-4 border-accent-500 pl-3 font-display text-xl font-bold text-ink-700">Catégories populaires</h2>
           </div>
+          <button onClick={() => navigate('/categories')} className="text-sm font-semibold text-primary-600">Voir toutes les catégories →</button>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-4 gap-3 sm:grid-cols-8">
           {categories.slice(0, 8).map((cat) => {
             const Icon = iconMap[cat.icon] ?? Wrench;
             return (
               <button
                 key={cat.id}
                 onClick={() => navigate(`/categories/${cat.slug}`)}
-                className="card group flex items-center gap-4 p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
+                className="group flex min-w-0 flex-col items-center text-center transition-all"
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 transition-colors group-hover:bg-primary-500 group-hover:text-white">
-                  <Icon className="h-6 w-6" />
+                <div className="flex h-14 w-14 items-center justify-center text-primary-600 transition-transform group-hover:-translate-y-1">
+                  <Icon className="h-8 w-8" />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-ink-700 truncate">{cat.name}</h3>
-                  <p className="text-xs text-ink-400">{cat.servicesCount} services</p>
-                </div>
+                <h3 className="mt-1 text-[11px] font-semibold text-ink-700 sm:text-xs">
+                  {cat.name === 'Informatique et technologie' ? 'Informatique' :
+                    cat.name === 'Beauté et bien-être' ? 'Beauté' :
+                    cat.name === 'Transport et logistique' ? 'Transport' :
+                    cat.name === 'Ménage et entretien' ? 'Ménage' :
+                    cat.name.replace('Bâtiment et construction', 'Bâtiment')}
+                </h3>
               </button>
             );
           })}
         </div>
-        <div className="mt-6 text-center">
-          <button onClick={() => navigate('/categories')} className="btn-outline">
-            Voir toutes les catégories <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
       </section>
 
       {/* Prestataires recommandés */}
-      <section className="section py-14">
-        <div className="flex items-end justify-between mb-8">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-ink-700">Prestataires recommandés</h2>
-            <p className="mt-1 text-sm text-ink-500">Des professionnels vérifiés à Matadi.</p>
-          </div>
+      <section className="section py-8">
+        <div className="flex items-end justify-between mb-5">
+          <h2 className="border-l-4 border-accent-500 pl-3 font-display text-xl font-bold text-ink-700">Prestataires recommandés</h2>
+          <button onClick={() => navigate('/recherche')} className="text-sm font-semibold text-primary-600">Voir plus →</button>
         </div>
-        {sponsored && (
-          <div className="mb-4">
-            <ProfessionalCard profile={sponsored} sponsored />
-          </div>
-        )}
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {recommended.map((p) => (
             <ProfessionalCard key={p.id} profile={p} />
           ))}
