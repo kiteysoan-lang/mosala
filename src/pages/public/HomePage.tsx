@@ -6,7 +6,8 @@ import {
   Camera, GraduationCap, PartyPopper, Briefcase, BadgeCheck, Clock, MessageSquare, CheckCircle2, Handshake, PartyPopper as Party
 } from 'lucide-react';
 import { ProfessionalCard } from '@/components/professionals/ProfessionalCard';
-import { categories, professionals } from '@/data/mock';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { RemoteStatus } from '@/lib/useRemoteData';
 
 const iconMap: Record<string, typeof Wrench> = {
   Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush, Camera, GraduationCap, PartyPopper, Wrench, Briefcase,
@@ -17,6 +18,9 @@ export function HomePage() {
   const [service, setService] = useState('');
   const [city, setCity] = useState('Matadi');
   const [neighborhood, setNeighborhood] = useState('');
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const categories = catalog?.categories ?? [];
+  const professionals = catalog?.professionals ?? [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +32,6 @@ export function HomePage() {
   };
 
   const recommended = professionals.filter((p) => p.verification === 'VERIFIED').slice(0, 4);
-  const sponsored = professionals.find((p) => p.plan === 'SPONSORISÉ');
 
   return (
     <div>
@@ -102,6 +105,7 @@ export function HomePage() {
           <div>
             <h2 className="border-l-4 border-accent-500 pl-3 font-display text-xl font-bold text-ink-700">Catégories populaires</h2>
           </div>
+          <RemoteStatus loading={loading} error={error} />
           <button onClick={() => navigate('/categories')} className="text-sm font-semibold text-primary-600">Voir toutes les catégories →</button>
         </div>
         <div className="grid grid-cols-4 gap-3 sm:grid-cols-8">
@@ -139,6 +143,9 @@ export function HomePage() {
           {recommended.map((p) => (
             <ProfessionalCard key={p.id} profile={p} />
           ))}
+          {!loading && !error && recommended.length === 0 && (
+            <p className="col-span-full text-sm text-ink-500">Aucun prestataire publié pour le moment.</p>
+          )}
         </div>
       </section>
 

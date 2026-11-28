@@ -1,18 +1,87 @@
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
-  MapPin, Star, BadgeCheck, Phone, MessageSquare, Mail, Clock, ChevronRight,
-  CheckCircle2, Camera, Briefcase, MapPinned, Heart, Share2, FileText
+  MapPin, Star, Phone, MessageSquare, Clock, ChevronRight,
+  Camera, MapPinned, Heart, Share2, FileText
 } from 'lucide-react';
-import { professionals, cities, neighborhoods, reviews, categories } from '@/data/mock';
 import { VerificationBadge, AvailabilityBadge, RatingStars } from '@/components/shared/Badges';
 import { formatPrice } from '@/lib/utils';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { loadFavoriteStatus, loadReviews, toggleFavorite } from '@/lib/platformData';
+import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
+import { useAuth } from '@/lib/auth';
 
 export function ProfessionalProfilePage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [shared, setShared] = useState(false);
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const professionals = catalog?.professionals ?? [];
+  const categories = catalog?.categories ?? [];
   const profile = professionals.find((p) => p.slug === slug);
+  const profileId = profile?.id;
+  const loadProfileReviews = useCallback(
+    () => profileId ? loadReviews(profileId) : Promise.resolve([]),
+    [profileId]
+  );
+  const { data: liveReviews, loading: reviewsLoading, error: reviewsError } = useRemoteData(loadProfileReviews);
+
+  useEffect(() => {
+    let active = true;
+    if (!user || !profileId) {
+      setIsFavorite(false);
+      return;
+    }
+    loadFavoriteStatus(user.id, profileId).then((favorite) => {
+      if (active) setIsFavorite(favorite);
+    }).catch((error: unknown) => {
+      if (active) setActionError(error instanceof Error ? error.message : 'Impossible de charger le favori.');
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, profileId]);
+
+  const toggleCurrentFavorite = async () => {
+    if (!user) {
+      navigate('/login', { state: { from: location } });
+      return;
+    }
+    if (!profileId) return;
+    setFavoriteBusy(true);
+    setActionError(null);
+    try {
+      await toggleFavorite(user.id, profileId, isFavorite);
+      setIsFavorite((current) => !current);
+    } catch (error: unknown) {
+      setActionError(error instanceof Error ? error.message : 'Impossible de mettre à jour le favori.');
+    } finally {
+      setFavoriteBusy(false);
+    }
+  };
+
+  const shareProfile = async () => {
+    setActionError(null);
+    try {
+      if (navigator.share) await navigator.share({ title: profile?.displayName, url: window.location.href });
+      else {
+        await navigator.clipboard.writeText(window.location.href);
+        setShared(true);
+        window.setTimeout(() => setShared(false), 2000);
+      }
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      setActionError(error instanceof Error ? error.message : 'Impossible de partager ce profil.');
+    }
+  };
 
   if (!profile) {
+    if (loading || error) return <div className="section py-8"><RemoteStatus loading={loading} error={error} /></div>;
     return (
       <div className="section py-16 text-center">
         <h1 className="font-display text-2xl font-bold text-ink-700">Profil introuvable</h1>
@@ -21,9 +90,7 @@ export function ProfessionalProfilePage() {
     );
   }
 
-  const city = cities.find((c) => c.id === profile.cityId);
-  const neighborhood = neighborhoods.find((n) => n.id === profile.neighborhoodId);
-  const profileReviews = reviews;
+  const profileReviews = liveReviews ?? [];
   const profileCategories = categories.filter((c) => profile.categoryIds.includes(c.id));
 
   return (
@@ -54,10 +121,12 @@ export function ProfessionalProfilePage() {
                   )}
                 </div>
                 <div className="flex gap-2 pb-2">
-                  <button className="btn-ghost p-2.5" aria-label="Favori"><Heart className="h-5 w-5" /></button>
-                  <button className="btn-ghost p-2.5" aria-label="Partager"><Share2 className="h-5 w-5" /></button>
+                  <button disabled={favoriteBusy} onClick={() => void toggleCurrentFavorite()} className="btn-ghost p-2.5" aria-label={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}><Heart className={`h-5 w-5 ${isFavorite ? 'fill-error text-error' : ''}`} /></button>
+                  <button onClick={() => void shareProfile()} className="btn-ghost p-2.5" aria-label="Partager"><Share2 className="h-5 w-5" /></button>
                 </div>
               </div>
+              {actionError && <p className="mt-3 text-sm text-error" role="alert">{actionError}</p>}
+              {shared && <p className="mt-3 text-sm text-accent-700" role="status">Lien copié.</p>}
 
               <div className="mt-4">
                 <div className="flex items-center gap-3 flex-wrap">
@@ -68,7 +137,7 @@ export function ProfessionalProfilePage() {
 
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-500">
                   <span className="flex items-center gap-1.5"><Star className="h-4 w-4 fill-accent-500 text-accent-500" /> {profile.rating.toFixed(1)} ({profile.reviewsCount} avis)</span>
-                  <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {city?.name}{neighborhood ? `, ${neighborhood.name}` : ''}</span>
+                  <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {profile.cityName ?? 'Localisation non renseignée'}{profile.neighborhoodName ? `, ${profile.neighborhoodName}` : ''}</span>
                   <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> {profile.yearsExperience} ans d'expérience</span>
                   <AvailabilityBadge status={profile.availability} />
                 </div>
@@ -137,19 +206,21 @@ export function ProfessionalProfilePage() {
               </span>
             </div>
             <div className="mt-4 space-y-4">
+              {reviewsLoading && <p className="text-sm text-ink-500">Chargement des avis…</p>}
+              {reviewsError && <p className="text-sm text-error" role="alert">Impossible de charger les avis : {reviewsError}</p>}
               {profileReviews.map((rv) => (
                 <div key={rv.id} className="border-b border-ink-50 last:border-0 pb-4 last:pb-0">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-medium text-ink-700">{rv.authorName}</p>
+                      <p className="font-medium text-ink-700">Client MOSALA</p>
                       <div className="mt-1 flex items-center gap-2">
                         <RatingStars rating={rv.rating} />
-                        <span className="text-xs text-ink-400">{rv.date}</span>
+                        <span className="text-xs text-ink-400">{rv.created_at.slice(0, 10)}</span>
                       </div>
                     </div>
-                    <span className="badge-neutral text-xs">{rv.jobTitle}</span>
+                    <span className="badge-neutral text-xs">Prestation vérifiée</span>
                   </div>
-                  <p className="mt-2 text-sm text-ink-600">{rv.comment}</p>
+                  {rv.comment && <p className="mt-2 text-sm text-ink-600">{rv.comment}</p>}
                   {rv.reply && (
                     <div className="mt-3 rounded-xl bg-ink-50 p-3">
                       <p className="text-xs font-medium text-ink-500">Réponse du prestataire</p>
@@ -158,6 +229,9 @@ export function ProfessionalProfilePage() {
                   )}
                 </div>
               ))}
+              {!reviewsLoading && !reviewsError && profileReviews.length === 0 && (
+                <p className="text-sm text-ink-500">Aucun avis publié pour le moment.</p>
+              )}
             </div>
           </div>
         </div>
@@ -188,9 +262,6 @@ export function ProfessionalProfilePage() {
                   <Phone className="h-4 w-4" /> Appeler
                 </a>
               )}
-              <button onClick={() => navigate('/client/messages')} className="btn-ghost w-full">
-                <Mail className="h-4 w-4" /> Messagerie interne
-              </button>
             </div>
 
             <div className="mt-5 border-t border-ink-100 pt-4 space-y-2.5 text-sm">

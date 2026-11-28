@@ -1,88 +1,450 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   FileText, FileCheck, Briefcase, Star, Eye, Users, TrendingUp, User,
-  Plus, MapPin, DollarSign, Upload, MessageSquare, CheckCircle2, Send,
-  CreditCard, Settings, BarChart3,
+  Plus, MapPin, Upload, MessageSquare, CheckCircle2, Send, Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/ClientLayout';
-import { StatCard, Table, Tabs } from '@/components/shared';
+import { StatCard, Tabs } from '@/components/shared';
 import { StatusBadge, VerificationBadge } from '@/components/shared/Badges';
-import { providerRequests, providerQuotes, jobs, reviews, professionals, conversations, messages, subscriptionPlans } from '@/data/mock';
-import { formatPrice } from '@/data/mock';
+import { useAuth } from '@/lib/auth';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
+import {
+  addPortfolioItem, confirmJob, createOrUpdateQuote, deletePortfolioItem,
+  loadProviderPortfolio, loadProviderProfile, loadProviderQuotes, loadProviderRequests,
+  loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
+  loadUserJobs, loadClientConversations, replyToReview, requestSubscription,
+  saveProviderProfile, saveProviderRates, saveProviderServices, sendMessage, startConversation,
+} from '@/lib/platformData';
+import { formatPrice } from '@/lib/utils';
+import type { Currency, ProfessionalProfile } from '@/types';
+import type { ReactNode } from 'react';
+
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : 'Une erreur inattendue est survenue.';
+}
+
+function providerSlug(name: string) {
+  return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 
 export function ProviderDashboard() {
-  const navigate = useNavigate();
-  return <div><PageHeader title="Tableau de bord prestataire" subtitle="Bienvenue dans votre activité MOSALA." /><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Demandes reçues" value="12" icon={FileText}/><StatCard label="Demandes en attente" value="3" icon={Users} color="warning"/><StatCard label="Devis acceptés" value="5" icon={FileCheck} color="accent"/><StatCard label="Prestations en cours" value="2" icon={Briefcase} color="primary"/></div><div className="mt-6 grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2 card p-5"><div className="flex items-center justify-between"><h2 className="font-semibold text-ink-700">Dernières demandes</h2><Link to="/provider/requests" className="text-sm text-primary-600">Voir tout</Link></div><div className="mt-4 space-y-3">{providerRequests.map(r=><Link key={r.id} to={`/provider/requests/${r.id}`} className="flex items-center gap-3 rounded-xl border border-ink-100 p-3 hover:bg-ink-50"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><FileText className="h-5 w-5"/></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-700">{r.title}</p><p className="mt-1 text-xs text-ink-400">{r.cityName} • {r.clientName}</p></div><StatusBadge status={r.status}/></Link>)}</div></div><div className="card p-5"><h2 className="font-semibold text-ink-700">Performance</h2><div className="mt-5 space-y-4"><Metric label="Note moyenne" value="4.8 / 5" icon={Star}/><Metric label="Vues du profil" value="412" icon={Eye}/><Metric label="Complétude" value="82 %" icon={TrendingUp}/></div><Link to="/provider/stats" className="btn-outline mt-5 w-full">Voir les statistiques</Link></div></div></div>;
+  const { user } = useAuth();
+  const load = useCallback(async () => {
+    if (!user) return { requests: [], quotes: [], jobs: [], profile: null };
+    const [requests, quotes, jobs, profile] = await Promise.all([
+      loadProviderRequests(user.id), loadProviderQuotes(user.id), loadUserJobs(user.id), loadProviderProfile(user.id),
+    ]);
+    return { requests, quotes, jobs, profile };
+  }, [user]);
+  const { data, loading, error } = useRemoteData(load);
+  const requests = data?.requests ?? [];
+  const jobs = data?.jobs ?? [];
+  return <div><PageHeader title="Tableau de bord prestataire" subtitle="Bienvenue dans votre activité MOSALA." /><RemoteStatus loading={loading} error={error} />
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Demandes reçues" value={String(requests.length)} icon={FileText} /><StatCard label="Demandes en attente" value={String(requests.filter((request) => ['SENT', 'VIEWED'].includes(request.status)).length)} icon={Users} color="warning" /><StatCard label="Devis acceptés" value={String(data?.quotes.filter((quote) => quote.status === 'ACCEPTED').length ?? 0)} icon={FileCheck} color="accent" /><StatCard label="Prestations en cours" value={String(jobs.filter((job) => ['PENDING', 'IN_PROGRESS', 'COMPLETION_PENDING'].includes(job.status)).length)} icon={Briefcase} color="primary" /></div>
+    {!data?.profile && !loading && <div className="mt-5 rounded-xl bg-warning/10 p-4 text-sm text-ink-700">Complétez votre profil professionnel avant de recevoir des demandes. <Link className="font-semibold text-primary-600" to="/provider/profile">Créer mon profil</Link></div>}
+    <div className="mt-6 grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2 card p-5"><div className="flex items-center justify-between"><h2 className="font-semibold text-ink-700">Dernières demandes</h2><Link to="/provider/requests" className="text-sm text-primary-600">Voir tout</Link></div><div className="mt-4 space-y-3">{requests.slice(0, 5).map((request) => <Link key={request.id} to={`/provider/requests/${request.id}`} className="flex items-center gap-3 rounded-xl border border-ink-100 p-3 hover:bg-ink-50"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><FileText className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-700">{request.title}</p><p className="mt-1 text-xs text-ink-500">{request.cityName}</p></div><StatusBadge status={request.status} /></Link>)}{!loading && !error && requests.length === 0 && <p className="text-sm text-ink-500">Aucune demande ne vous a encore été distribuée.</p>}</div></div><div className="card p-5"><h2 className="font-semibold text-ink-700">Performance</h2><div className="mt-5 space-y-4"><Metric label="Note moyenne" value={`${Number(data?.profile?.rating ?? 0).toFixed(1)} / 5`} icon={Star} /><Metric label="Vues du profil" value={String(data?.profile?.profile_views ?? 0)} icon={Eye} /><Metric label="Demandes reçues" value={String(requests.length)} icon={TrendingUp} /></div><Link to="/provider/stats" className="btn-outline mt-5 w-full">Voir les statistiques</Link></div></div>
+  </div>;
 }
 
 export function ProviderProfile() {
-  const p = professionals[0];
-  return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." action={<button className="btn-primary">Enregistrer</button>}/><div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-500 text-2xl font-bold text-white">JM</div><div><h2 className="font-semibold text-ink-700">{p.displayName}</h2><p className="text-sm text-ink-500">{p.profession}</p><div className="mt-2"><VerificationBadge status={p.verification}/></div></div></div><div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" value={p.displayName}/><Field label="Métier" value={p.profession}/><Field label="Ville" value="Matadi"/><Field label="Expérience (années)" value="15"/></div><div className="mt-4"><label className="label">Présentation</label><textarea className="input min-h-[120px]" defaultValue={p.bio}/></div></div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">Complétude du profil</h3><div className="mt-4 h-2 rounded-full bg-ink-100"><div className="h-2 w-[82%] rounded-full bg-accent-500"/></div><p className="mt-2 text-sm text-ink-500">82 % complété</p><ul className="mt-4 space-y-2 text-sm text-ink-600"><li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-accent-500"/>Profil renseigné</li><li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-accent-500"/>Documents soumis</li><li className="flex items-center gap-2 text-ink-400"><Plus className="h-4 w-4"/>Ajouter 2 services</li></ul></div></div></div>;
+  const { user } = useAuth();
+  const { data: catalog } = usePublicCatalog();
+  const load = useCallback(() => user ? loadProviderProfile(user.id) : Promise.resolve(null), [user]);
+  const { data: profile, loading, error, refresh } = useRemoteData(load);
+  const [cityId, setCityId] = useState('');
+  const [neighborhoodId, setNeighborhoodId] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const displayName = profile?.display_name || [user?.user_metadata.first_name, user?.user_metadata.last_name].filter(Boolean).join(' ');
+  useEffect(() => {
+    setCityId(profile?.city_id ?? '');
+    setNeighborhoodId(profile?.neighborhood_id ?? '');
+  }, [profile]);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user) return;
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const name = String(formData.get('display_name'));
+      await saveProviderProfile(user.id, {
+        slug: profile?.slug || providerSlug(name),
+        display_name: name,
+        profession: String(formData.get('profession')),
+        bio: String(formData.get('bio')),
+        provider_type: String(formData.get('provider_type')) as ProfessionalProfile['providerType'],
+        city_id: String(formData.get('city_id')) || null,
+        neighborhood_id: String(formData.get('neighborhood_id')) || null,
+        years_experience: Number(formData.get('years_experience')) || 0,
+        availability: String(formData.get('availability')) as ProfessionalProfile['availability'],
+        phone: String(formData.get('phone')) || null,
+        whatsapp: String(formData.get('whatsapp')) || null,
+      });
+      setSaved(true);
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-500 text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}</div></div>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><Field label="Métier" name="profession" value={profile?.profession ?? ''} required /><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
+      <div className="mt-4"><label className="label" htmlFor="provider-bio">Présentation</label><textarea id="provider-bio" name="bio" className="input min-h-[120px]" defaultValue={profile?.bio ?? ''} /></div>
+      {saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Profil enregistré. Sa publication nécessite une validation administrateur.</p>}
+      <button disabled={saving} className="btn-primary mt-6">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+    </div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">État du profil</h3><div className="mt-4 space-y-3 text-sm"><Info label="Publication" value={profile?.published ? 'Publié' : 'En attente de publication'} /><Info label="Vérification" value={profile?.verification_status ?? 'NOT_SUBMITTED'} /><Info label="Services" value={<Link to="/provider/services" className="text-primary-600">Gérer mes services</Link>} /></div></div></form></div>;
 }
 
 export function ProviderServices() {
-  const [services,setServices]=useState(['Maçonnerie générale','Construction résidentielle','Dallage']);
-  return <div><PageHeader title="Mes services" subtitle="Gérez les services que vous proposez." action={<button onClick={()=>setServices([...services,'Nouveau service'])} className="btn-primary"><Plus className="h-4 w-4"/>Ajouter</button>}/><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{services.map((s,i)=><div key={i} className="card p-5"><div className="flex items-start justify-between"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-600"><Briefcase className="h-5 w-5"/></div><button className="btn-ghost px-2 text-xs">Modifier</button></div><h3 className="mt-4 font-semibold text-ink-700">{s}</h3><p className="mt-1 text-sm text-ink-400">Bâtiment et construction</p></div>)}</div></div>;
+  const { user } = useAuth();
+  const { data: catalog } = usePublicCatalog();
+  const load = useCallback(() => user ? loadProviderServices(user.id) : Promise.resolve({ profileId: null, services: [], selectedIds: [] }), [user]);
+  const { data, loading, error, refresh } = useRemoteData(load);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { if (data) setSelected(data.selectedIds); }, [data]);
+  const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const save = async () => {
+    if (!data?.profileId) return;
+    setSaving(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      await saveProviderServices(data.profileId, selected);
+      setSaved(true);
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <div><PageHeader title="Mes services" subtitle="Choisissez les services que vous proposez." action={<button onClick={() => void save()} disabled={saving || !data?.profileId} className="btn-primary"><Plus className="h-4 w-4" />{saving ? 'Enregistrement…' : 'Enregistrer'}</button>} /><RemoteStatus loading={loading} error={error} />{!data?.profileId && !loading && !error && <p className="text-sm text-error">Créez d’abord votre profil professionnel.</p>}{saveError && <p className="mb-3 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mb-3 text-sm text-accent-700" role="status">Services enregistrés.</p>}<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{(data?.services ?? []).map((service) => { const category = catalog?.categories.find((item) => item.id === service.category_id); return <label key={service.id} className="card flex cursor-pointer items-start gap-3 p-5"><input type="checkbox" checked={selected.includes(service.id)} onChange={() => toggle(service.id)} className="mt-1 h-4 w-4 rounded text-primary-500" /><div><h3 className="font-semibold text-ink-700">{service.name}</h3><p className="mt-1 text-sm text-ink-500">{category?.name ?? 'Service'}</p></div></label>; })}</div>{!loading && !error && data?.services.length === 0 && <p className="text-sm text-ink-500">Aucun service n’est encore configuré dans le catalogue.</p>}</div>;
 }
 
 export function ProviderRates() {
-  return <div><PageHeader title="Mes tarifs" subtitle="Définissez vos prix indicatifs." action={<button className="btn-primary">Enregistrer</button>}/><div className="card max-w-3xl p-6"><Table headers={['Service','Prix minimum','Devise','Mode']} rows={[['Maçonnerie générale','25 000','FC','À convenir'],['Construction résidentielle','500 000','FC','Projet'],['Dallage','75 000','FC','À convenir']]} /><div className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-500">Les tarifs sont indicatifs. Le montant final est confirmé dans chaque devis.</div></div></div>;
+  const { user } = useAuth();
+  const load = useCallback(() => user ? loadProviderProfile(user.id) : Promise.resolve(null), [user]);
+  const { data: profile, loading, error, refresh } = useRemoteData(load);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !profile) return;
+    const data = new FormData(event.currentTarget);
+    try {
+      const price = String(data.get('starting_price')).trim();
+      await saveProviderRates(user.id, price ? Number(price) : null, String(data.get('currency')) as Currency);
+      setSaveError(null);
+      setSaved(true);
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    }
+  };
+  return <div><PageHeader title="Mes tarifs" subtitle="Définissez votre prix indicatif de départ." /><RemoteStatus loading={loading} error={error} />{!profile && !loading && !error ? <p className="text-sm text-error">Créez d’abord votre profil professionnel.</p> : profile && <form onSubmit={(event) => void save(event)} className="card max-w-3xl p-6"><div className="grid gap-4 sm:grid-cols-2"><Field label="Tarif de départ" name="starting_price" type="number" value={String(profile.starting_price ?? '')} /><div><label className="label" htmlFor="price-currency">Devise</label><select id="price-currency" name="currency" defaultValue={profile.starting_currency ?? 'CDF'} className="input"><option value="CDF">CDF</option><option value="USD">USD</option></select></div></div><p className="mt-5 text-sm text-ink-500">Le prix affiché est indicatif ; le montant final se définit dans chaque devis.</p>{saveError && <p className="mt-3 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-3 text-sm text-accent-700" role="status">Tarif enregistré.</p>}<button className="btn-primary mt-5">Enregistrer</button><div className="mt-6"><h2 className="font-semibold text-ink-700">Services associés</h2><p className="mt-1 text-sm text-ink-500">Configurez les services proposés dans <Link to="/provider/services" className="text-primary-600">Mes services</Link>.</p></div></form>}</div>;
 }
 
 export function ProviderRequests() {
-  const [active,setActive]=useState('all');
-  const filtered=active==='all'?providerRequests:providerRequests.filter(r=>r.status===active);
-  return <div><PageHeader title="Demandes reçues" subtitle="Demandes distribuées selon vos compétences."/><Tabs tabs={[{id:'all',label:'Toutes',count:providerRequests.length},{id:'SENT',label:'Nouvelles'},{id:'VIEWED',label:'Consultées'},{id:'ACCEPTED',label:'Acceptées'}]} active={active} onChange={setActive}/><div className="mt-5 grid gap-4">{filtered.map(r=><Link key={r.id} to={`/provider/requests/${r.id}`} className="card p-5 hover:shadow-card-hover"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-400">{r.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{r.title}</h3></div><StatusBadge status={r.status}/></div><p className="mt-3 line-clamp-2 text-sm text-ink-500">{r.description}</p><div className="mt-4 flex flex-wrap gap-4 text-xs text-ink-400"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5"/>{r.cityName}</span><span>{r.clientName}</span><span>{r.createdAt}</span></div></Link>)}</div></div>;
+  const [active, setActive] = useState('all');
+  const { user } = useAuth();
+  const load = useCallback(() => user ? loadProviderRequests(user.id) : Promise.resolve([]), [user]);
+  const { data: requests, loading, error } = useRemoteData(load);
+  const allRequests = requests ?? [];
+  const filtered = active === 'all' ? allRequests : allRequests.filter((request) => request.status === active);
+  return <div><PageHeader title="Demandes reçues" subtitle="Demandes distribuées selon vos compétences." /><RemoteStatus loading={loading} error={error} /><Tabs tabs={[{ id: 'all', label: 'Toutes', count: allRequests.length }, { id: 'SENT', label: 'Nouvelles' }, { id: 'VIEWED', label: 'Consultées' }, { id: 'ACCEPTED', label: 'Acceptées' }]} active={active} onChange={setActive} /><div className="mt-5 grid gap-4">{filtered.map((request) => <Link key={request.id} to={`/provider/requests/${request.id}`} className="card p-5 hover:shadow-card-hover"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-500">{request.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{request.title}</h3></div><StatusBadge status={request.status} /></div><p className="mt-3 line-clamp-2 text-sm text-ink-500">{request.description}</p><div className="mt-4 flex flex-wrap gap-4 text-xs text-ink-500"><span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{request.cityName}</span><span>{request.createdAt}</span></div></Link>)}{!loading && !error && allRequests.length === 0 && <p className="text-sm text-ink-500">Aucune demande ne vous a été distribuée.</p>}</div></div>;
 }
 
 export function ProviderRequestDetail() {
-  const {id}=useParams(); const r=providerRequests.find(x=>x.id===id)??providerRequests[0]; const navigate=useNavigate();
-  return <div><PageHeader title={r.title} subtitle={`${r.reference} • ${r.createdAt}`} action={<button onClick={()=>navigate(`/provider/quotes/new/${r.id}`)} className="btn-primary"><FileCheck className="h-4 w-4"/>Créer un devis</button>}/><div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 space-y-5"><div className="card p-5"><h2 className="font-semibold text-ink-700">Besoin du client</h2><p className="mt-3 text-sm leading-relaxed text-ink-600">{r.description}</p></div><div className="card p-5"><h2 className="font-semibold text-ink-700">Informations utiles</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><Info label="Catégorie" value={r.categoryName}/><Info label="Service" value={r.serviceName}/><Info label="Localisation" value={`${r.cityName}, ${r.neighborhoodName}`}/><Info label="Date souhaitée" value={r.desiredDate??'Non précisée'}/></div></div></div><div className="card h-fit p-5"><h2 className="font-semibold text-ink-700">Demande</h2><div className="mt-4 space-y-3"><Info label="Statut" value={<StatusBadge status={r.status}/>}/><Info label="Client" value={r.clientName}/><Info label="Budget" value={r.budget?`${r.budget.min??0} — ${r.budget.max??0} ${r.budget.currency}`:'Non renseigné'}/></div></div></div></div>;
+  const { id = '' } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [startingConversation, setStartingConversation] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!user) return null;
+    const requests = await loadProviderRequests(user.id);
+    return requests.find((request) => request.id === id) ?? null;
+  }, [user, id]);
+  const { data: request, loading, error } = useRemoteData(load);
+  const messageClient = async () => {
+    if (!request) return;
+    setStartingConversation(true);
+    setActionError(null);
+    try {
+      await startConversation(request.id);
+      navigate('/provider/messages');
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    } finally {
+      setStartingConversation(false);
+    }
+  };
+  if (!request) return <div><RemoteStatus loading={loading} error={error} />{!loading && !error && <p className="text-sm text-ink-500">Demande introuvable.</p>}</div>;
+  return <div><PageHeader title={request.title} subtitle={`${request.reference} • ${request.createdAt}`} action={<div className="flex gap-2"><button onClick={() => void messageClient()} disabled={startingConversation} className="btn-outline">{startingConversation ? 'Ouverture…' : 'Contacter le client'}</button><button onClick={() => navigate(`/provider/quotes/new/${request.id}`)} disabled={!['SENT', 'VIEWED'].includes(request.status)} className="btn-primary"><FileCheck className="h-4 w-4" />Créer un devis</button></div>} /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 space-y-5"><div className="card p-5"><h2 className="font-semibold text-ink-700">Besoin du client</h2><p className="mt-3 text-sm leading-relaxed text-ink-600">{request.description}</p></div><div className="card p-5"><h2 className="font-semibold text-ink-700">Informations utiles</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><Info label="Catégorie" value={request.categoryName} /><Info label="Service" value={request.serviceName} /><Info label="Localisation" value={`${request.cityName}${request.neighborhoodName ? `, ${request.neighborhoodName}` : ''}`} /><Info label="Date souhaitée" value={request.desiredDate ?? 'Non précisée'} /></div></div></div><div className="card h-fit p-5"><h2 className="font-semibold text-ink-700">Demande</h2><div className="mt-4 space-y-3"><Info label="Statut" value={<StatusBadge status={request.status} />} /><Info label="Budget" value={request.budget ? `${request.budget.min ?? 0} — ${request.budget.max ?? 0} ${request.budget.currency}` : 'Non renseigné'} /></div></div></div></div>;
 }
 
 export function ProviderQuotes() {
-  const [active,setActive]=useState('all'); const navigate=useNavigate();
-  const list=active==='all'?providerQuotes:providerQuotes.filter(q=>q.status===active);
-  return <div><PageHeader title="Mes devis" subtitle="Créez et suivez vos propositions."/><Tabs tabs={[{id:'all',label:'Tous',count:providerQuotes.length},{id:'SENT',label:'Envoyés'},{id:'ACCEPTED',label:'Acceptés'},{id:'REVISION_REQUESTED',label:'À réviser'}]} active={active} onChange={setActive}/><div className="mt-5 grid gap-4">{list.map(q=><Link key={q.id} to={`/provider/quotes/${q.id}/edit`} className="card p-5 hover:shadow-card-hover"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-400">{q.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{q.requestTitle}</h3><p className="mt-1 text-sm text-ink-500">Client : {q.clientName}</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{formatPrice(q.total,q.currency)}</p><StatusBadge status={q.status}/></div></div></Link>)}</div></div>;
+  const [active, setActive] = useState('all');
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const load = useCallback(() => user ? loadProviderQuotes(user.id) : Promise.resolve([]), [user]);
+  const { data: quotes, loading, error } = useRemoteData(load);
+  const allQuotes = quotes ?? [];
+  const filtered = active === 'all' ? allQuotes : allQuotes.filter((quote) => quote.status === active);
+  return <div><PageHeader title="Mes devis" subtitle="Créez et suivez vos propositions." /><RemoteStatus loading={loading} error={error} /><Tabs tabs={[{ id: 'all', label: 'Tous', count: allQuotes.length }, { id: 'SENT', label: 'Envoyés' }, { id: 'ACCEPTED', label: 'Acceptés' }, { id: 'REVISION_REQUESTED', label: 'À réviser' }]} active={active} onChange={setActive} /><div className="mt-5 grid gap-4">{filtered.map((quote) => <button key={quote.id} onClick={() => navigate(`/provider/quotes/${quote.id}/edit`)} className="card p-5 text-left hover:shadow-card-hover"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-500">{quote.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{quote.requestTitle}</h3><p className="mt-1 text-sm text-ink-500">Client MOSALA</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{formatPrice(quote.total, quote.currency)}</p><StatusBadge status={quote.status} /></div></div></button>)}{!loading && !error && filtered.length === 0 && <p className="text-sm text-ink-500">Aucun devis dans cette catégorie.</p>}</div></div>;
 }
 
 export function ProviderQuoteEditor() {
-  const {requestId,id}=useParams(); const navigate=useNavigate();
-  const [labor,setLabor]=useState('100'); const [materials,setMaterials]=useState('150'); const [extra,setExtra]=useState('0');
-  const total=(Number(labor)||0)+(Number(materials)||0)+(Number(extra)||0);
-  return <div><PageHeader title={id?'Modifier le devis':'Créer un devis'} subtitle={requestId?`Référence demande : DEM-2025-0149`:'Détail commercial de la proposition.'}/><div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="grid gap-4 sm:grid-cols-3"><Field label="Main-d’œuvre (USD)" value={labor} onChange={setLabor}/><Field label="Matériaux (USD)" value={materials} onChange={setMaterials}/><Field label="Frais supplémentaires" value={extra} onChange={setExtra}/></div><div className="mt-4"><label className="label">Conditions du devis</label><textarea className="input min-h-[100px]" defaultValue="Travaux réalisés sous 10 jours. Matériaux inclus selon les spécifications." /></div><div className="mt-4"><label className="label">Date d'expiration</label><input type="date" className="input" defaultValue="2025-12-01"/></div></div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">Récapitulatif</h3><div className="mt-4 space-y-3 text-sm"><Info label="Main-d’œuvre" value={`${labor} $`}/><Info label="Matériaux" value={`${materials} $`}/><Info label="Total" value={<strong className="text-primary-600">{total} $</strong>}/></div><button onClick={()=>navigate('/provider/quotes')} className="btn-primary mt-6 w-full"><Send className="h-4 w-4"/>Envoyer le devis</button></div></div></div>;
+  const { requestId, id } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [labor, setLabor] = useState('');
+  const [materials, setMaterials] = useState('');
+  const [extra, setExtra] = useState('0');
+  const [currency, setCurrency] = useState<Currency>('USD');
+  const [conditions, setConditions] = useState('');
+  const [expiresAt, setExpiresAt] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!user) return { requests: [], quotes: [] };
+    const [requests, quotes] = await Promise.all([loadProviderRequests(user.id), loadProviderQuotes(user.id)]);
+    return { requests, quotes };
+  }, [user]);
+  const { data, loading, error } = useRemoteData(load);
+  const quote = data?.quotes.find((item) => item.id === id);
+  const request = data?.requests.find((item) => item.id === (requestId ?? quote?.requestId));
+  useEffect(() => {
+    if (!quote) return;
+    setLabor(String(quote.labor));
+    setMaterials(String(quote.materials));
+    setExtra(String(quote.extraFees ?? 0));
+    setCurrency(quote.currency);
+    setConditions(quote.conditions ?? '');
+    setExpiresAt(quote.expiresAt || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  }, [quote]);
+  const total = (Number(labor) || 0) + (Number(materials) || 0) + (Number(extra) || 0);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !request || !data) return;
+    const profile = await loadProviderProfile(user.id);
+    if (!profile) {
+      setSaveError('Créez votre profil professionnel avant de rédiger un devis.');
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await createOrUpdateQuote({
+        quoteId: quote?.id,
+        requestId: request.id,
+        professionalProfileId: profile.id,
+        labor: Number(labor),
+        materials: Number(materials),
+        extraFees: Number(extra),
+        currency,
+        conditions,
+        expiresAt,
+      });
+      navigate('/provider/quotes');
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <div><PageHeader title={id ? 'Modifier le devis' : 'Créer un devis'} subtitle={request ? `Demande : ${request.reference}` : 'Détail commercial de la proposition.'} /><RemoteStatus loading={loading} error={error} />{!loading && !request && <p className="text-sm text-error">Demande introuvable ou non attribuée à votre profil.</p>}{request && <form onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="grid gap-4 sm:grid-cols-3"><Field label="Main-d’œuvre" name="labor" type="number" value={labor} onChange={setLabor} /><Field label="Matériaux" name="materials" type="number" value={materials} onChange={setMaterials} /><Field label="Frais supplémentaires" name="extra" type="number" value={extra} onChange={setExtra} /></div><div className="mt-4"><label className="label" htmlFor="quote-conditions">Conditions du devis</label><textarea id="quote-conditions" value={conditions} onChange={(event) => setConditions(event.target.value)} className="input min-h-[100px]" /></div><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><label className="label" htmlFor="quote-expiry">Date d’expiration</label><input id="quote-expiry" type="date" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} className="input" /></div><div><label className="label" htmlFor="quote-currency">Devise</label><select id="quote-currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)} className="input"><option value="CDF">CDF</option><option value="USD">USD</option></select></div></div></div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">Récapitulatif</h3><div className="mt-4 space-y-3 text-sm"><Info label="Main-d’œuvre" value={formatPrice(Number(labor) || 0, currency)} /><Info label="Matériaux" value={formatPrice(Number(materials) || 0, currency)} /><Info label="Total" value={<strong className="text-primary-600">{formatPrice(total, currency)}</strong>} /></div>{saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}<button disabled={saving || total <= 0} className="btn-primary mt-6 w-full"><Send className="h-4 w-4" />{saving ? 'Envoi…' : 'Envoyer le devis'}</button></div></form>}</div>;
 }
 
 export function ProviderJobs() {
-  return <div><PageHeader title="Mes prestations" subtitle="Suivez les chantiers et interventions."/><div className="grid gap-4">{jobs.map(j=><div key={j.id} className="card p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-400">{j.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{j.title}</h3><p className="mt-1 text-sm text-ink-500">Client : {j.clientName}</p></div><div className="text-right"><StatusBadge status={j.status}/><p className="mt-2 font-semibold text-primary-600">{formatPrice(j.amount,j.currency)}</p></div></div><div className="mt-4 flex gap-2 text-xs"><span className={`badge ${j.providerConfirmed?'badge-success':'badge-neutral'}`}>{j.providerConfirmed?'Votre confirmation':'Confirmation requise'}</span><span className={`badge ${j.clientConfirmed?'badge-success':'badge-neutral'}`}>{j.clientConfirmed?'Client confirmé':'Attente client'}</span></div></div>)}</div></div>;
+  const { user } = useAuth();
+  const load = useCallback(() => user ? loadUserJobs(user.id) : Promise.resolve([]), [user]);
+  const { data: jobs, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const confirm = async (jobId: string) => {
+    try {
+      await confirmJob(jobId);
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    }
+  };
+  return <div><PageHeader title="Mes prestations" subtitle="Suivez les chantiers et interventions." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<div className="grid gap-4">{(jobs ?? []).map((job) => <div key={job.id} className="card p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-ink-500">{job.reference}</p><h3 className="mt-1 font-semibold text-ink-700">{job.title}</h3><p className="mt-1 text-sm text-ink-500">Client MOSALA</p></div><div className="text-right"><StatusBadge status={job.status} /><p className="mt-2 font-semibold text-primary-600">{formatPrice(job.amount, job.currency)}</p></div></div><div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className={`badge ${job.providerConfirmed ? 'badge-success' : 'badge-neutral'}`}>{job.providerConfirmed ? 'Votre confirmation' : 'Confirmation requise'}</span><span className={`badge ${job.clientConfirmed ? 'badge-success' : 'badge-neutral'}`}>{job.clientConfirmed ? 'Client confirmé' : 'Attente client'}</span>{job.status !== 'COMPLETED' && job.status !== 'CANCELLED' && <button onClick={() => void confirm(job.id)} className="btn-outline ml-auto px-3 py-1.5">Confirmer la fin</button>}</div></div>)}</div>{!loading && !error && jobs?.length === 0 && <p className="mt-4 text-sm text-ink-500">Aucune prestation.</p>}</div>;
 }
 
 export function ProviderPortfolio() {
-  return <div><PageHeader title="Mon portfolio" subtitle="Présentez vos réalisations." action={<button className="btn-primary"><Upload className="h-4 w-4"/>Ajouter une réalisation</button>}/><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{professionals[0].portfolio.map(item=><div key={item.id} className="card overflow-hidden"><img src={item.imageUrl} alt={item.title} className="aspect-[4/3] w-full object-cover"/><div className="p-4"><h3 className="font-semibold text-ink-700">{item.title}</h3></div></div>)}</div></div>;
+  const { user } = useAuth();
+  const load = useCallback(() => user ? loadProviderPortfolio(user.id) : Promise.resolve([]), [user]);
+  const { data: items, loading, error, refresh } = useRemoteData(load);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user) return;
+    const form = new FormData(event.currentTarget);
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await addPortfolioItem(user.id, { title: String(form.get('title')), imageUrl: String(form.get('image_url')) });
+      event.currentTarget.reset();
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async (id: string, profileId: string) => {
+    try {
+      await deletePortfolioItem(profileId, id);
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    }
+  };
+  return <div><PageHeader title="Mon portfolio" subtitle="Présentez vos réalisations." /><RemoteStatus loading={loading} error={error} /><form onSubmit={(event) => void submit(event)} className="card mb-5 grid gap-3 p-5 sm:grid-cols-[1fr_1fr_auto]"><Field label="Titre" name="title" value="" required /><Field label="URL de l’image" name="image_url" type="url" value="" required /><button disabled={saving} className="btn-primary self-end"><Upload className="h-4 w-4" />Ajouter</button></form>{saveError && <p className="mb-4 text-sm text-error" role="alert">{saveError}</p>}<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{(items ?? []).map((item) => <div key={item.id} className="card overflow-hidden"><img src={item.image_url} alt={item.title} className="aspect-[4/3] w-full object-cover" /><div className="flex items-center justify-between p-4"><h3 className="font-semibold text-ink-700">{item.title}</h3><button onClick={() => user && void remove(item.id, user.id)} aria-label="Supprimer la réalisation" className="text-error"><Trash2 className="h-4 w-4" /></button></div></div>)}</div>{!loading && !error && items?.length === 0 && <p className="text-sm text-ink-500">Votre portfolio est vide.</p>}</div>;
 }
 
 export function ProviderReviews() {
-  return <div><PageHeader title="Mes avis" subtitle="Votre réputation auprès des clients."/><div className="card mb-5 p-5"><div className="flex items-center gap-4"><div><p className="font-display text-3xl font-bold text-ink-700">4.8</p><p className="text-sm text-ink-400">23 avis vérifiés</p></div><div className="flex">{[1,2,3,4,5].map(i=><Star key={i} className="h-5 w-5 fill-accent-500 text-accent-500"/>)}</div></div></div><div className="grid gap-4">{reviews.map(rv=><div key={rv.id} className="card p-5"><div className="flex justify-between"><div><p className="font-semibold text-ink-700">{rv.authorName}</p><p className="mt-1 text-xs text-ink-400">{rv.jobTitle} • {rv.date}</p></div><div className="flex">{[1,2,3,4,5].map(i=><Star key={i} className={`h-4 w-4 ${i<=rv.rating?'fill-accent-500 text-accent-500':'text-ink-200'}`}/>)}</div></div><p className="mt-3 text-sm text-ink-600">{rv.comment}</p>{rv.reply&&<div className="mt-3 rounded-xl bg-ink-50 p-3 text-sm text-ink-600"><strong>Votre réponse :</strong> {rv.reply}</div>} </div>)}</div></div>;
+  const { user } = useAuth();
+  const load = useCallback(() => user ? loadReviewsForProvider(user.id) : Promise.resolve([]), [user]);
+  const { data: reviews, loading, error, refresh } = useRemoteData(load);
+  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replying, setReplying] = useState<string | null>(null);
+  const reply = async (event: FormEvent<HTMLFormElement>, reviewId: string) => {
+    event.preventDefault();
+    const text = new FormData(event.currentTarget).get('reply');
+    setReplying(reviewId);
+    setReplyError(null);
+    try {
+      await replyToReview(reviewId, String(text));
+      refresh();
+    } catch (error: unknown) {
+      setReplyError(messageOf(error));
+    } finally {
+      setReplying(null);
+    }
+  };
+  const average = reviews?.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
+  return <div><PageHeader title="Mes avis" subtitle="Votre réputation auprès des clients." /><RemoteStatus loading={loading} error={error} /><div className="card mb-5 p-5"><div className="flex items-center gap-4"><div><p className="font-display text-3xl font-bold text-ink-700">{average.toFixed(1)}</p><p className="text-sm text-ink-500">{reviews?.length ?? 0} avis</p></div><div className="flex">{[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`h-5 w-5 ${star <= Math.round(average) ? 'fill-accent-500 text-accent-500' : 'text-ink-200'}`} />)}</div></div></div>{replyError && <p className="mb-3 text-sm text-error" role="alert">{replyError}</p>}<div className="grid gap-4">{(reviews ?? []).map((review) => <div key={review.id} className="card p-5"><div className="flex justify-between"><div><p className="font-semibold text-ink-700">Client MOSALA</p><p className="mt-1 text-xs text-ink-500">{review.created_at.slice(0, 10)}</p></div><div className="flex">{[1, 2, 3, 4, 5].map((star) => <Star key={star} className={`h-4 w-4 ${star <= review.rating ? 'fill-accent-500 text-accent-500' : 'text-ink-200'}`} />)}</div></div>{review.comment && <p className="mt-3 text-sm text-ink-600">{review.comment}</p>}{review.reply ? <p className="mt-3 rounded-xl bg-ink-50 p-3 text-sm text-ink-600"><strong>Votre réponse :</strong> {review.reply}</p> : <form onSubmit={(event) => void reply(event, review.id)} className="mt-3 flex gap-2"><input name="reply" required maxLength={2000} className="input" placeholder="Répondre à cet avis" /><button disabled={replying === review.id} className="btn-outline">Répondre</button></form>}</div>)}</div>{!loading && !error && reviews?.length === 0 && <p className="text-sm text-ink-500">Aucun avis pour le moment.</p>}</div>;
 }
 
 export function ProviderMessages() {
-  const [active,setActive]=useState(conversations[0].id); const conv=conversations.find(c=>c.id===active)??conversations[0]; const chat=messages.filter(m=>m.conversationId===active);
-  return <div><PageHeader title="Messagerie" subtitle="Échangez avec vos clients."/><div className="card grid h-[520px] overflow-hidden md:grid-cols-[280px_1fr]"><aside className="border-r border-ink-100 p-3">{conversations.map(c=><button key={c.id} onClick={()=>setActive(c.id)} className={`flex w-full items-center gap-3 rounded-xl p-3 text-left ${active===c.id?'bg-primary-50':'hover:bg-ink-50'}`}><div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 font-bold text-primary-600">{c.participantName[0]}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-700">{c.participantName}</p><p className="truncate text-xs text-ink-400">{c.lastMessage}</p></div></button>)}</aside><div className="flex flex-col"><div className="border-b border-ink-100 p-4 font-semibold text-ink-700">{conv.participantName}</div><div className="flex-1 space-y-3 p-4">{chat.map(m=><div key={m.id} className={`max-w-[75%] rounded-2xl px-4 py-2 text-sm ${m.sender==='me'?'ml-auto bg-primary-500 text-white':'bg-ink-100 text-ink-700'}`}>{m.text}</div>)}</div><form className="flex gap-2 border-t border-ink-100 p-3" onSubmit={e=>e.preventDefault()}><input className="input flex-1" placeholder="Votre message..."/><button className="btn-primary px-3"><Send className="h-4 w-4"/></button></form></div></div></div>;
+  const { user } = useAuth();
+  const [active, setActive] = useState('');
+  const [draft, setDraft] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const load = useCallback(() => user ? loadClientConversations(user.id) : Promise.resolve({ conversations: [], messages: [] }), [user]);
+  const { data, loading, error, refresh } = useRemoteData(load);
+  const conversations = data?.conversations ?? [];
+  const messages = data?.messages ?? [];
+  const conversation = conversations.find((item) => item.id === active) ?? conversations[0];
+  const chat = conversation ? messages.filter((message) => message.conversationId === conversation.id) : [];
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !conversation || !draft.trim()) return;
+    try {
+      await sendMessage(conversation.id, user.id, draft);
+      setDraft('');
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    }
+  };
+  return <div><PageHeader title="Messagerie" subtitle="Échangez avec vos clients." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<div className="card grid min-h-[520px] overflow-hidden md:grid-cols-[280px_1fr]"><aside className="border-r border-ink-100 p-3">{conversations.map((item) => <button key={item.id} onClick={() => setActive(item.id)} className={`flex w-full items-center gap-3 rounded-xl p-3 text-left ${conversation?.id === item.id ? 'bg-primary-50' : 'hover:bg-ink-50'}`}><div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 font-bold text-primary-600">{item.participantName[0]}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink-700">{item.participantName}</p><p className="truncate text-xs text-ink-500">{item.lastMessage}</p></div></button>)}</aside>{conversation ? <div className="flex min-h-[480px] flex-col"><div className="border-b border-ink-100 p-4 font-semibold text-ink-700">{conversation.participantName}</div><div className="flex-1 space-y-3 overflow-y-auto p-4">{chat.map((message) => <div key={message.id} className={`max-w-[75%] rounded-2xl px-4 py-2 text-sm ${message.sender === 'me' ? 'ml-auto bg-primary-500 text-white' : 'bg-ink-100 text-ink-700'}`}>{message.text}</div>)}</div><form onSubmit={(event) => void submit(event)} className="flex gap-2 border-t border-ink-100 p-3"><input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={5000} className="input flex-1" placeholder="Votre message..." /><button disabled={!draft.trim()} className="btn-primary px-3"><Send className="h-4 w-4" /></button></form></div> : <div className="flex items-center justify-center p-8 text-sm text-ink-500">Aucune conversation pour le moment.</div>}</div></div>;
 }
 
 export function ProviderSubscription() {
-  return <div><PageHeader title="Abonnements" subtitle="Gérez votre formule MOSALA."/>{subscriptionPlans.map(p=><div key={p.id} className={`card mb-4 p-5 ${p.tier==='PREMIUM'?'ring-2 ring-accent-400':''}`}><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-semibold text-ink-700">{p.tier}</h3><p className="mt-1 text-sm text-ink-500">{p.features.join(' • ')}</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{p.price===0?'Gratuit':formatPrice(p.price,'USD')}/mois</p>{p.tier==='BUSINESS'&&<span className="badge-success">Formule actuelle</span>}</div></div></div>)}</div>;
+  const { user } = useAuth();
+  const [paymentMethod, setPaymentMethod] = useState('M-Pesa');
+  const [paymentDetails, setPaymentDetails] = useState('');
+  const load = useCallback(async (): Promise<Awaited<ReturnType<typeof loadProviderSubscription>>> => user
+    ? loadProviderSubscription(user.id)
+    : { current: null, plans: [], currentPlan: null }, [user]);
+  const { data, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const request = async (planId: string, requiresPayment: boolean) => {
+    if (!user) return;
+    if (requiresPayment && !paymentDetails.trim()) {
+      setActionError('Saisissez la référence de transaction Mobile Money ou de paiement.');
+      return;
+    }
+    try {
+      await requestSubscription(planId, requiresPayment ? paymentMethod : undefined, requiresPayment ? paymentDetails : undefined);
+      setActionError(null);
+      setPaymentDetails('');
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    }
+  };
+  const hasPaidPlan = (data?.plans ?? []).some((plan) => plan.price > 0 && !plan.selected && !plan.pending);
+  return <div><PageHeader title="Abonnements" subtitle="Gérez votre formule MOSALA." /><RemoteStatus loading={loading} error={error} />{hasPaidPlan && <div className="card mb-5 p-5"><h2 className="font-semibold text-ink-700">Référence du paiement</h2><p className="mt-1 text-sm text-ink-500">Après le paiement manuel, indiquez la méthode et la référence reçue. L’administration vérifiera le paiement avant d’activer l’offre.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><label className="label" htmlFor="subscription-method">Méthode</label><select id="subscription-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="input"><option>M-Pesa</option><option>Orange Money</option><option>Airtel Money</option><option>Virement bancaire</option><option>Autre</option></select></div><div><label className="label" htmlFor="subscription-reference">Référence de transaction</label><input id="subscription-reference" value={paymentDetails} onChange={(event) => setPaymentDetails(event.target.value)} maxLength={1000} className="input" placeholder="Référence reçue après paiement" /></div></div></div>}{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}{(data?.plans ?? []).map((plan) => <div key={plan.id} className={`card mb-4 p-5 ${plan.popular ? 'ring-2 ring-accent-400' : ''}`}><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-semibold text-ink-700">{plan.tier}</h3><p className="mt-1 text-sm text-ink-500">{plan.features.join(' • ')}</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{plan.price === 0 ? 'Gratuit' : `${formatPrice(plan.price, plan.currency)} / ${plan.period}`}</p>{plan.selected ? <span className="badge-success">Formule active</span> : plan.pending ? <span className="badge-warning">Demande en attente</span> : <button onClick={() => void request(plan.id, plan.price > 0)} className="btn-outline mt-2">{plan.price === 0 ? 'Choisir' : 'Déclarer mon paiement'}</button>}</div></div></div>)}</div>;
 }
 
 export function ProviderStats() {
-  return <div><PageHeader title="Statistiques" subtitle="Performance de votre profil."/><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Vues du profil" value="412" icon={Eye}/><StatCard label="Demandes reçues" value="38" icon={FileText} color="accent"/><StatCard label="Taux de réponse" value="86 %" icon={MessageSquare} color="warning"/><StatCard label="Devis acceptés" value="62 %" icon={CheckCircle2} color="accent"/></div><div className="mt-6 card p-6"><h2 className="font-semibold text-ink-700">Activité des 30 derniers jours</h2><div className="mt-6 flex h-48 items-end gap-3">{[35,55,42,68,78,64,86,72,92,58,76,88].map((h,i)=><div key={i} className="flex-1 rounded-t-lg bg-primary-100" style={{height:`${h}%`}}><div className="h-full rounded-t-lg bg-primary-500 opacity-80"/></div>)}</div></div></div>;
+  const { user } = useAuth();
+  const load = useCallback(async () => {
+    if (!user) return { requests: [], quotes: [], profile: null, jobs: [] };
+    const [requests, quotes, profile, jobs] = await Promise.all([
+      loadProviderRequests(user.id), loadProviderQuotes(user.id), loadProviderProfile(user.id), loadUserJobs(user.id),
+    ]);
+    return { requests, quotes, profile, jobs };
+  }, [user]);
+  const { data, loading, error } = useRemoteData(load);
+  const quoteRate = data?.quotes.length ? Math.round((data.quotes.filter((quote) => quote.status === 'ACCEPTED').length / data.quotes.length) * 100) : 0;
+  return <div><PageHeader title="Statistiques" subtitle="Performance de votre profil." /><RemoteStatus loading={loading} error={error} /><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Vues du profil" value={String(data?.profile?.profile_views ?? 0)} icon={Eye} /><StatCard label="Demandes reçues" value={String(data?.requests.length ?? 0)} icon={FileText} color="accent" /><StatCard label="Taux de réponse" value={`${data?.requests.length ? Math.round((data.quotes.length / data.requests.length) * 100) : 0} %`} icon={MessageSquare} color="warning" /><StatCard label="Devis acceptés" value={`${quoteRate} %`} icon={CheckCircle2} color="accent" /></div><div className="mt-6 card p-6"><h2 className="font-semibold text-ink-700">Prestations terminées</h2><p className="mt-2 text-sm text-ink-500">{data?.jobs.filter((job) => job.status === 'COMPLETED').length ?? 0} prestations confirmées par les deux parties.</p></div></div>;
 }
 
 export function ProviderSettings() {
-  return <div><PageHeader title="Paramètres professionnels" subtitle="Disponibilité, zones et préférences."/><div className="card max-w-2xl p-6"><label className="label">Statut de disponibilité</label><select className="input"><option>Disponible</option><option>Occupé</option><option>Indisponible</option></select><label className="label mt-5">Zones d'intervention</label><input className="input" defaultValue="Matadi, Boma"/><label className="label mt-5">Préférence de contact</label><div className="grid gap-2 sm:grid-cols-3"><span className="badge-primary justify-center py-2">Messagerie</span><span className="badge-neutral justify-center py-2">WhatsApp</span><span className="badge-neutral justify-center py-2">Téléphone</span></div><button className="btn-primary mt-6">Enregistrer</button></div></div>;
+  const { user } = useAuth();
+  const { data: catalog } = usePublicCatalog();
+  const load = useCallback(() => user ? loadProviderProfile(user.id) : Promise.resolve(null), [user]);
+  const { data: profile, loading, error, refresh } = useRemoteData(load);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !profile) return;
+    const form = new FormData(event.currentTarget);
+    try {
+      await saveProviderProfile(user.id, {
+        slug: profile.slug, display_name: profile.display_name, profession: profile.profession,
+        bio: profile.bio ?? '', provider_type: profile.provider_type,
+        city_id: String(form.get('city_id')) || null,
+        neighborhood_id: String(form.get('neighborhood_id')) || null,
+        years_experience: profile.years_experience,
+        availability: String(form.get('availability')) as ProfessionalProfile['availability'],
+        phone: profile.phone, whatsapp: profile.whatsapp,
+      });
+      setSaved(true);
+      setSaveError(null);
+      refresh();
+    } catch (error: unknown) {
+      setSaveError(messageOf(error));
+    }
+  };
+  return <div><PageHeader title="Paramètres professionnels" subtitle="Disponibilité et zones d’intervention." /><RemoteStatus loading={loading} error={error} />{profile && <form onSubmit={(event) => void save(event)} className="card max-w-2xl p-6"><label className="label" htmlFor="availability">Disponibilité</label><select id="availability" name="availability" defaultValue={profile.availability} className="input"><option value="AVAILABLE">Disponible</option><option value="BUSY">Occupé</option><option value="UNAVAILABLE">Indisponible</option></select><label className="label mt-5" htmlFor="provider-settings-city">Ville principale</label><select id="provider-settings-city" name="city_id" defaultValue={profile.city_id ?? ''} className="input"><option value="">Non renseignée</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select><label className="label mt-5" htmlFor="provider-settings-neighborhood">Quartier</label><select id="provider-settings-neighborhood" name="neighborhood_id" defaultValue={profile.neighborhood_id ?? ''} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === profile.city_id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Paramètres enregistrés.</p>}<button className="btn-primary mt-6">Enregistrer</button></form>}{!profile && !loading && !error && <p className="text-sm text-ink-500">Créez d’abord votre profil professionnel.</p>}</div>;
 }
 
-function Metric({label,value,icon:Icon}:{label:string;value:string;icon:typeof Eye}){return <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-600"><Icon className="h-4 w-4"/></div><div className="flex-1"><p className="text-xs text-ink-400">{label}</p><p className="font-semibold text-ink-700">{value}</p></div></div>}
-function Field({label,value,onChange}:{label:string;value:string;onChange?: (v:string)=>void}){return <div><label className="label">{label}</label><input className="input" value={value} onChange={onChange?e=>onChange(e.target.value):undefined}/></div>}
-function Info({label,value}:{label:string;value:React.ReactNode}){return <div className="flex items-start justify-between gap-3 text-sm"><span className="text-ink-400">{label}</span><span className="text-right font-medium text-ink-700">{value}</span></div>}
+function Metric({ label, value, icon: Icon }: { label: string; value: string; icon: typeof Eye }) {
+  return <div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-600"><Icon className="h-4 w-4" /></div><div className="flex-1"><p className="text-xs text-ink-500">{label}</p><p className="font-semibold text-ink-700">{value}</p></div></div>;
+}
+function Field({ label, name, value, onChange, type = 'text', required = false }: { label: string; name: string; value: string; onChange?: (value: string) => void; type?: string; required?: boolean }) {
+  return <div><label className="label" htmlFor={name}>{label}</label><input id={name} name={name} type={type} required={required} min={type === 'number' ? 0 : undefined} value={onChange ? value : undefined} defaultValue={onChange ? undefined : value} onChange={onChange ? (event) => onChange(event.target.value) : undefined} className="input" /></div>;
+}
+function Info({ label, value }: { label: string; value: ReactNode }) {
+  return <div className="flex items-start justify-between gap-3 text-sm"><span className="text-ink-500">{label}</span><span className="text-right font-medium text-ink-700">{value}</span></div>;
+}

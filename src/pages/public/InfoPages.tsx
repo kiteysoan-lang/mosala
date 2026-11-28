@@ -1,18 +1,21 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search, Users, Handshake, ShieldCheck, FileCheck, Bell, Star,
-  CheckCircle2, ArrowRight, MessageSquare, CreditCard, BarChart3,
+  CheckCircle2, ArrowRight, BarChart3,
   Mail, Phone, MapPin, Send, UserPlus, Lock, RefreshCw
 } from 'lucide-react';
-import { subscriptionPlans, formatPrice } from '@/data/mock';
-import { cn } from '@/lib/utils';
+import { cn, formatPrice } from '@/lib/utils';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { createContactMessage } from '@/lib/platformData';
+import { RemoteStatus } from '@/lib/useRemoteData';
 
 export function HowItWorksPage() {
   return (
     <div>
       <div className="bg-primary-500 text-white py-14">
         <div className="section text-center">
-          <h1 className="font-display text-3xl font-bold">Comment fonctionne MOSALA ?</h1>
+          <h1 className="font-display text-3xl font-bold text-white">Comment fonctionne MOSALA ?</h1>
           <p className="mt-3 text-primary-100 max-w-2xl mx-auto">Une plateforme simple et transparente pour trouver le bon professionnel ou développer votre clientèle.</p>
         </div>
       </div>
@@ -68,7 +71,7 @@ export function BecomeProviderPage() {
     <div>
       <div className="bg-gradient-to-br from-accent-500 to-accent-600 text-white py-14">
         <div className="section text-center">
-          <h1 className="font-display text-3xl font-bold">Devenez prestataire sur MOSALA</h1>
+          <h1 className="font-display text-3xl font-bold text-white">Devenez prestataire sur MOSALA</h1>
           <p className="mt-3 text-accent-50 max-w-2xl mx-auto">Développez votre clientèle à Matadi et partout au Kongo-Central. L'inscription est gratuite.</p>
           <div className="mt-6 flex justify-center gap-3">
             <Link to="/register" className="btn bg-white text-accent-600 hover:bg-accent-50">Créer mon compte <ArrowRight className="h-4 w-4" /></Link>
@@ -127,7 +130,7 @@ export function AboutPage() {
     <div>
       <div className="bg-primary-500 text-white py-14">
         <div className="section">
-          <h1 className="font-display text-3xl font-bold">À propos de MOSALA</h1>
+          <h1 className="font-display text-3xl font-bold text-white">À propos de MOSALA</h1>
           <p className="mt-3 text-primary-100 max-w-2xl">Les compétences trouvent leur marché.</p>
         </div>
       </div>
@@ -163,11 +166,35 @@ export function AboutPage() {
 }
 
 export function ContactPage() {
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    const formData = new FormData(event.currentTarget);
+    try {
+      await createContactMessage({
+        name: String(formData.get('name')),
+        email: String(formData.get('email')),
+        subject: String(formData.get('subject')),
+        message: String(formData.get('message')),
+      });
+      setSubmitted(true);
+    } catch (submitError: unknown) {
+      setError(submitError instanceof Error ? submitError.message : 'Impossible d’envoyer votre message.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div>
       <div className="bg-primary-500 text-white py-14">
         <div className="section">
-          <h1 className="font-display text-3xl font-bold">Contactez-nous</h1>
+          <h1 className="font-display text-3xl font-bold text-white">Contactez-nous</h1>
           <p className="mt-3 text-primary-100">Une question ? Notre équipe vous répond.</p>
         </div>
       </div>
@@ -175,18 +202,20 @@ export function ContactPage() {
         <div className="grid gap-8 lg:grid-cols-2">
           <div>
             <h2 className="font-display text-xl font-bold text-ink-700">Envoyez-nous un message</h2>
-            <form className="mt-6 space-y-4" onSubmit={(e) => e.preventDefault()}>
+            {submitted ? (
+              <p className="mt-6 rounded-xl bg-accent-50 p-4 text-sm text-accent-800" role="status">Votre message a été transmis à notre équipe.</p>
+            ) : <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
               <div>
                 <label className="label">Nom complet</label>
-                <input className="input" placeholder="Votre nom" />
+                <input name="name" required maxLength={200} className="input" placeholder="Votre nom" />
               </div>
               <div>
                 <label className="label">Email</label>
-                <input type="email" className="input" placeholder="vous@email.com" />
+                <input name="email" type="email" required className="input" placeholder="vous@email.com" />
               </div>
               <div>
                 <label className="label">Sujet</label>
-                <select className="input">
+                <select name="subject" className="input">
                   <option>Question générale</option>
                   <option>Devenir prestataire</option>
                   <option>Signaler un problème</option>
@@ -195,10 +224,11 @@ export function ContactPage() {
               </div>
               <div>
                 <label className="label">Message</label>
-                <textarea className="input min-h-[120px]" placeholder="Votre message..." />
+                <textarea name="message" required maxLength={10000} className="input min-h-[120px]" placeholder="Votre message..." />
               </div>
-              <button className="btn-primary w-full"><Send className="h-4 w-4" /> Envoyer</button>
-            </form>
+              {error && <p className="text-sm text-error" role="alert">{error}</p>}
+              <button disabled={submitting} className="btn-primary w-full"><Send className="h-4 w-4" /> {submitting ? 'Envoi…' : 'Envoyer'}</button>
+            </form>}
           </div>
           <div className="space-y-4">
             <div className="card p-6">
@@ -222,15 +252,18 @@ export function ContactPage() {
 }
 
 export function SubscriptionPlansPage() {
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const subscriptionPlans = catalog?.plans ?? [];
   return (
     <div>
       <div className="bg-primary-500 text-white py-14">
         <div className="section text-center">
-          <h1 className="font-display text-3xl font-bold">Nos offres</h1>
+          <h1 className="font-display text-3xl font-bold text-white">Nos offres</h1>
           <p className="mt-3 text-primary-100 max-w-2xl mx-auto">Choisissez la formule adaptée à votre activité. Le compte de base est gratuit.</p>
         </div>
       </div>
       <div className="section py-12">
+        <RemoteStatus loading={loading} error={error} />
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
           {subscriptionPlans.map((plan) => (
             <div key={plan.id} className={cn(
@@ -306,7 +339,7 @@ export function LegalPage({ type }: { type: 'cgu' | 'confidentialite' | 'mention
     <div>
       <div className="bg-primary-500 text-white py-14">
         <div className="section">
-          <h1 className="font-display text-3xl font-bold">{c.title}</h1>
+          <h1 className="font-display text-3xl font-bold text-white">{c.title}</h1>
         </div>
       </div>
       <div className="section py-12 max-w-3xl">

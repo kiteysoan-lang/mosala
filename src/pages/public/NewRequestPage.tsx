@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Check, ChevronRight, ChevronLeft, Upload, X, CheckCircle2, FileText,
-  MapPin, ClipboardList, Send, Image as ImageIcon
+  Check, ChevronRight, ChevronLeft, CheckCircle2, FileText,
+  MapPin, ClipboardList, Send
 } from 'lucide-react';
-import { categories, services, cities, neighborhoods } from '@/data/mock';
 import { cn } from '@/lib/utils';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { createServiceRequest } from '@/lib/platformData';
+import { useAuth } from '@/lib/auth';
+import type { Currency } from '@/types';
+import { RemoteStatus } from '@/lib/useRemoteData';
 
 const steps = [
   { id: 1, label: 'Service', icon: FileText },
@@ -16,8 +20,17 @@ const steps = [
 
 export function NewRequestPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { data: catalog, loading: catalogLoading, error: catalogError } = usePublicCatalog();
+  const categories = catalog?.categories ?? [];
+  const services = catalog?.services ?? [];
+  const cities = useMemo(() => catalog?.cities ?? [], [catalog?.cities]);
+  const neighborhoods = catalog?.neighborhoods ?? [];
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [reference, setReference] = useState('');
 
   // form state
   const [categoryId, setCategoryId] = useState('');
@@ -26,14 +39,17 @@ export function NewRequestPage() {
   const [description, setDescription] = useState('');
   const [budgetMin, setBudgetMin] = useState('');
   const [budgetMax, setBudgetMax] = useState('');
-  const [currency, setCurrency] = useState<'CDF'>('CDF');
+  const [currency, setCurrency] = useState<Currency>('CDF');
   const [hasBudget, setHasBudget] = useState(false);
   const [desiredDate, setDesiredDate] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [cityId, setCityId] = useState('city1');
+  const [cityId, setCityId] = useState('');
   const [neighborhoodId, setNeighborhoodId] = useState('');
   const [addressNote, setAddressNote] = useState('');
   const [placeType, setPlaceType] = useState('domicile');
+
+  useEffect(() => {
+    if (!cityId && cities.length) setCityId(cities[0].id);
+  }, [cityId, cities]);
 
   const catServices = services.filter((s) => s.categoryId === categoryId);
   const cityNeighborhoods = neighborhoods.filter((n) => n.cityId === cityId);
@@ -49,8 +65,36 @@ export function NewRequestPage() {
     return true;
   };
 
-  const handleSubmit = () => {
-    setSubmitted(true);
+  const handleSubmit = async () => {
+    if (!user) {
+      setSubmitError('Connectez-vous pour envoyer une demande.');
+      return;
+    }
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const request = await createServiceRequest({
+        userId: user.id,
+        categoryId,
+        serviceId,
+        cityId,
+        neighborhoodId,
+        title,
+        description,
+        budgetMin: hasBudget && budgetMin ? Number(budgetMin) : undefined,
+        budgetMax: hasBudget && budgetMax ? Number(budgetMax) : undefined,
+        currency: hasBudget ? currency : undefined,
+        desiredDate,
+        placeType,
+        addressNote,
+      });
+      setReference(request.reference);
+      setSubmitted(true);
+    } catch (error: unknown) {
+      setSubmitError(error instanceof Error ? error.message : 'Impossible d’envoyer la demande.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -66,7 +110,7 @@ export function NewRequestPage() {
           </p>
           <div className="mt-4 rounded-xl bg-ink-50 p-4 text-left text-sm">
             <p className="text-ink-400">Référence</p>
-            <p className="font-display text-lg font-bold text-primary-600">DEM-2025-0152</p>
+            <p className="font-display text-lg font-bold text-primary-600">{reference}</p>
           </div>
           <div className="mt-6 flex flex-col gap-2">
             <button onClick={() => navigate('/client/demandes')} className="btn-primary w-full">Suivre ma demande</button>
@@ -81,6 +125,7 @@ export function NewRequestPage() {
     <div className="section py-6 max-w-3xl">
       <h1 className="font-display text-2xl font-bold text-ink-700">Nouvelle demande de prestation</h1>
       <p className="mt-1 text-sm text-ink-500">Votre demande sera partagée avec jusqu'à 5 prestataires qualifiés.</p>
+      <RemoteStatus loading={catalogLoading} error={catalogError} />
 
       {/* Stepper */}
       <div className="mt-6 flex items-center gap-2">
@@ -148,18 +193,7 @@ export function NewRequestPage() {
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="input min-h-[120px]" placeholder="Décrivez votre besoin en détail..." />
             </div>
             <div>
-              <label className="label">Photos (facultatif)</label>
-              <div className="flex flex-wrap gap-2">
-                {photos.map((p, i) => (
-                  <div key={i} className="relative h-20 w-20 rounded-xl overflow-hidden">
-                    <div className="h-full w-full bg-ink-100 flex items-center justify-center"><ImageIcon className="h-6 w-6 text-ink-400" /></div>
-                    <button onClick={() => setPhotos(photos.filter((_, idx) => idx !== i))} className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white"><X className="h-3 w-3" /></button>
-                  </div>
-                ))}
-                <button onClick={() => setPhotos([...photos, `photo-${photos.length}`])} className="flex h-20 w-20 items-center justify-center rounded-xl border-2 border-dashed border-ink-200 text-ink-400 hover:border-primary-300 hover:text-primary-500">
-                  <Upload className="h-5 w-5" />
-                </button>
-              </div>
+              <p className="text-sm text-ink-500">Les pièces jointes seront bientôt disponibles.</p>
             </div>
             <div>
               <label className="flex items-center gap-2 cursor-pointer">
@@ -178,8 +212,9 @@ export function NewRequestPage() {
                   </div>
                   <div>
                     <label className="label">Devise</label>
-                    <select value={currency} onChange={(e) => setCurrency(e.target.value as 'CDF')} className="input">
+                    <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} className="input">
                       <option value="CDF">CDF (FC)</option>
+                      <option value="USD">USD</option>
                     </select>
                   </div>
                 </div>
@@ -258,15 +293,16 @@ export function NewRequestPage() {
             <ChevronLeft className="h-4 w-4" /> {step > 1 ? 'Précédent' : 'Annuler'}
           </button>
           {step < 4 ? (
-            <button onClick={() => canNext() && setStep(step + 1)} disabled={!canNext()} className="btn-primary">
+            <button onClick={() => canNext() && setStep(step + 1)} disabled={!canNext() || catalogLoading || !!catalogError} className="btn-primary">
               Suivant <ChevronRight className="h-4 w-4" />
             </button>
           ) : (
-            <button onClick={handleSubmit} className="btn-accent">
-              <Send className="h-4 w-4" /> Envoyer la demande
+            <button onClick={handleSubmit} disabled={submitting || !!catalogError} className="btn-accent">
+              <Send className="h-4 w-4" /> {submitting ? 'Envoi…' : 'Envoyer la demande'}
             </button>
           )}
         </div>
+        {submitError && <p className="mt-4 text-sm text-error" role="alert">{submitError}</p>}
       </div>
     </div>
   );

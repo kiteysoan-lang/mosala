@@ -3,7 +3,8 @@ import {
   Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush, Camera, GraduationCap,
   PartyPopper, Wrench, Briefcase, ChevronRight, ArrowRight
 } from 'lucide-react';
-import { categories, services } from '@/data/mock';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { RemoteStatus } from '@/lib/useRemoteData';
 
 const iconMap: Record<string, typeof Wrench> = {
   Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush, Camera, GraduationCap, PartyPopper, Wrench, Briefcase,
@@ -11,6 +12,9 @@ const iconMap: Record<string, typeof Wrench> = {
 
 export function CategoriesPage() {
   const navigate = useNavigate();
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const categories = catalog?.categories ?? [];
+  const services = catalog?.services ?? [];
   return (
     <div className="section py-8">
       <nav className="flex items-center gap-1 text-sm text-ink-400 mb-4">
@@ -20,6 +24,7 @@ export function CategoriesPage() {
       <h1 className="font-display text-2xl font-bold text-ink-700">Toutes les catégories</h1>
       <p className="mt-1 text-sm text-ink-500">Explorez tous les métiers et services disponibles sur MOSALA.</p>
 
+      <RemoteStatus loading={loading} error={error} />
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {categories.map((cat) => {
           const Icon = iconMap[cat.icon] ?? Wrench;
@@ -51,10 +56,16 @@ export function CategoriesPage() {
 export function CategoryDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const categories = catalog?.categories ?? [];
+  const services = catalog?.services ?? [];
   const category = categories.find((c) => c.slug === slug);
   const catServices = services.filter((s) => s.categoryId === category?.id);
 
   if (!category) {
+    if (loading || error) {
+      return <div className="section py-8"><RemoteStatus loading={loading} error={error} /></div>;
+    }
     return (
       <div className="section py-16 text-center">
         <h1 className="font-display text-2xl font-bold text-ink-700">Catégorie introuvable</h1>

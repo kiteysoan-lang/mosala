@@ -3,12 +3,18 @@ import { useState } from 'react';
 import {
   LayoutDashboard, Users, Wrench, BadgeCheck, FolderTree, MapPin, FileText, Send,
   FileCheck, Briefcase, Star, Flag, Bell, CreditCard, DollarSign, Megaphone,
-  Settings, ScrollText, Menu, X, LogOut, ShieldCheck, ChevronRight
+  Settings, ScrollText, Menu, X, LogOut, ShieldCheck,
+  Mail,
+  type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { SignOutButton } from '@/components/auth/SignOutButton';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
-const nav = [
+type NavigationItem = { section: string } | { to: string; label: string; icon: LucideIcon; end?: boolean };
+
+const nav: NavigationItem[] = [
   { to: '/admin', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { section: 'Gestion' },
   { to: '/admin/users', label: 'Utilisateurs', icon: Users },
@@ -23,6 +29,7 @@ const nav = [
   { to: '/admin/jobs', label: 'Prestations', icon: Briefcase },
   { to: '/admin/reviews', label: 'Avis', icon: Star },
   { to: '/admin/reports', label: 'Signalements', icon: Flag },
+  { to: '/admin/contact', label: 'Messages de contact', icon: Mail },
   { section: 'Système' },
   { to: '/admin/notifications', label: 'Notifications', icon: Bell },
   { to: '/admin/subscriptions', label: 'Abonnements', icon: CreditCard },
@@ -34,6 +41,10 @@ const nav = [
 
 export function AdminLayout() {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const adminName = [user?.user_metadata.first_name, user?.user_metadata.last_name].filter(Boolean).join(' ')
+    || user?.email
+    || 'Administrateur';
 
   return (
     <div className="min-h-screen bg-ink-50">
@@ -46,12 +57,12 @@ export function AdminLayout() {
         </Link>
         <div className="flex items-center gap-3">
           <div className="hidden sm:flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-white text-sm font-semibold">A</span>
-            <span className="text-sm text-primary-100">Super Admin</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-white text-sm font-semibold">{adminName[0].toUpperCase()}</span>
+            <span className="text-sm text-primary-100">{adminName}</span>
           </div>
-          <Link to="/login" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-primary-100 hover:bg-primary-600">
+          <SignOutButton className="text-primary-100 hover:bg-primary-600 hover:text-white">
             <LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Déconnexion</span>
-          </Link>
+          </SignOutButton>
           <button className="lg:hidden btn-ghost p-2 text-white hover:bg-primary-600" onClick={() => setOpen(!open)}>
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -69,8 +80,8 @@ export function AdminLayout() {
               <button onClick={() => setOpen(false)} className="btn-ghost p-2"><X className="h-5 w-5" /></button>
             </div>
             <nav className="flex flex-col gap-0.5">
-              {nav.map((item: any, i) =>
-                item.section ? (
+              {nav.map((item, i) =>
+                'section' in item ? (
                   <p key={i} className="px-3 pt-4 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-400">{item.section}</p>
                 ) : (
                   <NavLink

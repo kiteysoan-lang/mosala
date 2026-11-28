@@ -5,6 +5,7 @@ import {
   HelpCircle, Menu, X, Bell, LogOut, Home, Wrench, ChevronRight
 } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 import { cn } from '@/lib/utils';
 
 const nav = [
@@ -80,9 +81,9 @@ export function ClientLayout() {
               <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-600 hover:bg-ink-50">
                 <Home className="h-4.5 w-4.5" /> Retour au site
               </Link>
-              <Link to="/login" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-600 hover:bg-ink-50">
+              <SignOutButton className="w-full gap-3 rounded-xl px-3 py-2.5 text-sm">
                 <LogOut className="h-4.5 w-4.5" /> Déconnexion
-              </Link>
+              </SignOutButton>
             </div>
           </div>
         </aside>

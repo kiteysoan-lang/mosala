@@ -1,18 +1,25 @@
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useState, useMemo } from 'react';
 import {
   Search, MapPin, SlidersHorizontal, X, Star, BadgeCheck, ChevronDown, ChevronUp,
-  ChevronRight, Users, Frown
+  ChevronRight, Frown
 } from 'lucide-react';
+import type { City, ProfessionalProfile } from '@/types';
 import { ProfessionalCard } from '@/components/professionals/ProfessionalCard';
-import { professionals, categories, cities } from '@/data/mock';
-import { StatusBadge } from '@/components/shared/Badges';
+import { usePublicCatalog } from '@/lib/usePublicCatalog';
+import { RemoteStatus } from '@/lib/useRemoteData';
 import { cn } from '@/lib/utils';
+
+const EMPTY_PROFESSIONALS: ProfessionalProfile[] = [];
+const EMPTY_CITIES: City[] = [];
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
   const [showFilters, setShowFilters] = useState(false);
+  const { data: catalog, loading, error } = usePublicCatalog();
+  const professionals = catalog?.professionals ?? EMPTY_PROFESSIONALS;
+  const categories = catalog?.categories ?? [];
+  const cities = catalog?.cities ?? EMPTY_CITIES;
 
   const q = params.get('q') ?? '';
   const city = params.get('ville') ?? '';
@@ -40,8 +47,13 @@ export function SearchPage() {
       );
     }
     if (city) {
-      const c = cities.find((ci) => ci.name.toLowerCase() === city.toLowerCase());
-      if (c) list = list.filter((p) => p.cityId === c.id);
+      const cityMatches = cities.filter((item) => item.name.toLowerCase().includes(city.toLowerCase()));
+      const cityIds = new Set(cityMatches.map((item) => item.id));
+      list = list.filter((professional) => cityIds.has(professional.cityId));
+    }
+    if (neighborhood) {
+      const query = neighborhood.toLowerCase();
+      list = list.filter((professional) => professional.neighborhoodName?.toLowerCase().includes(query));
     }
     if (categoryId) list = list.filter((p) => p.categoryIds.includes(categoryId));
     if (minRating > 0) list = list.filter((p) => p.rating >= minRating);
@@ -53,10 +65,10 @@ export function SearchPage() {
     else if (sort === 'prix-asc') list.sort((a, b) => (a.startingPrice?.amount ?? 0) - (b.startingPrice?.amount ?? 0));
     else if (sort === 'prix-desc') list.sort((a, b) => (b.startingPrice?.amount ?? 0) - (a.startingPrice?.amount ?? 0));
 
-    const sponsored = list.filter((p) => p.plan === 'SPONSORISÉ');
-    const rest = list.filter((p) => p.plan !== 'SPONSORISÉ');
+    const sponsored = list.filter((p) => p.sponsored);
+    const rest = list.filter((p) => !p.sponsored);
     return [...sponsored, ...rest];
-  }, [q, city, categoryId, minRating, verifiedOnly, availableOnly, sort]);
+  }, [q, city, neighborhood, categoryId, minRating, verifiedOnly, availableOnly, sort, professionals, cities]);
 
   const activeFiltersCount = [categoryId, minRating > 0 ? '1' : '', verifiedOnly ? '1' : '', availableOnly ? '1' : '', neighborhood].filter(Boolean).length;
 
@@ -70,6 +82,7 @@ export function SearchPage() {
 
       <h1 className="font-display text-2xl font-bold text-ink-700">Résultats de recherche</h1>
       <p className="mt-1 text-sm text-ink-500">{filtered.length} professionnel{filtered.length > 1 ? 's' : ''} trouvé{filtered.length > 1 ? 's' : ''}{city ? ` à ${city}` : ''}.</p>
+      <RemoteStatus loading={loading} error={error} />
 
       {/* Search bar */}
       <div className="mt-5 card p-3">
@@ -157,7 +170,7 @@ export function SearchPage() {
             </select>
           </div>
 
-          {filtered.length === 0 ? (
+          {loading || error ? null : filtered.length === 0 ? (
             <div className="card flex flex-col items-center justify-center p-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-100 text-ink-400">
                 <Frown className="h-7 w-7" />
@@ -169,7 +182,7 @@ export function SearchPage() {
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {filtered.map((p) => (
-                <ProfessionalCard key={p.id} profile={p} sponsored={p.plan === 'SPONSORISÉ'} />
+                <ProfessionalCard key={p.id} profile={p} sponsored={p.sponsored} />
               ))}
             </div>
           )}

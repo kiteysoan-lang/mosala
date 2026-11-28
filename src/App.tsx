@@ -3,6 +3,8 @@ import { PublicLayout } from '@/components/layout/PublicLayout';
 import { ClientLayout } from '@/components/layout/ClientLayout';
 import { ProviderLayout } from '@/components/layout/ProviderLayout';
 import { AdminLayout } from '@/components/layout/AdminLayout';
+import { ProtectedRoute, AdminRoute } from '@/components/auth/ProtectedRoute';
+import { AuthProvider } from '@/lib/auth';
 import { HomePage } from '@/pages/public/HomePage';
 import { CategoriesPage, CategoryDetailPage } from '@/pages/public/CategoriesPage';
 import { SearchPage } from '@/pages/public/SearchPage';
@@ -12,7 +14,7 @@ import {
   AboutPage, BecomeProviderPage, ContactPage, HowItWorksPage,
   LegalPage, SubscriptionPlansPage,
 } from '@/pages/public/InfoPages';
-import { LoginPage, RegisterPage, ResetPasswordPage } from '@/pages/auth/AuthPages';
+import { AuthCallbackPage, LoginPage, RegisterPage, ResetPasswordPage } from '@/pages/auth/AuthPages';
 import {
   ClientDashboard, ClientRequests, ClientRequestDetail, ClientQuotes, ClientQuoteDetail,
   ClientFavorites, ClientMessages, ClientReviews, ClientProfile, ClientSettings,
@@ -26,14 +28,15 @@ import {
 import {
   AdminDashboard, AdminUsers, AdminProviders, AdminVerifications, AdminCategories,
   AdminLocations, AdminRequests, AdminDistribution, AdminQuotes, AdminJobs,
-  AdminReviews, AdminReports, AdminNotifications, AdminSubscriptions,
+  AdminReviews, AdminReports, AdminNotifications, AdminContactMessages, AdminSubscriptions,
   AdminPayments, AdminSponsored, AdminSettings, AdminAudit,
 } from '@/pages/admin/AdminPages';
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
         <Route element={<PublicLayout />}>
           <Route index element={<HomePage />} />
           <Route path="recherche" element={<SearchPage />} />
@@ -48,13 +51,17 @@ function App() {
           <Route path="cgu" element={<LegalPage type="cgu" />} />
           <Route path="confidentialite" element={<LegalPage type="confidentialite" />} />
           <Route path="mentions-legales" element={<LegalPage type="mentions" />} />
-          <Route path="demande/nouvelle" element={<NewRequestPage />} />
+          <Route element={<ProtectedRoute />}>
+            <Route path="demande/nouvelle" element={<NewRequestPage />} />
+          </Route>
         </Route>
 
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="auth/callback" element={<AuthCallbackPage />} />
 
+        <Route element={<ProtectedRoute />}>
         <Route path="client" element={<ClientLayout />}>
           <Route index element={<ClientDashboard />} />
           <Route path="demandes" element={<ClientRequests />} />
@@ -89,6 +96,9 @@ function App() {
           <Route path="settings" element={<ProviderSettings />} />
         </Route>
 
+        </Route>
+
+        <Route element={<AdminRoute />}>
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<AdminUsers />} />
@@ -102,6 +112,7 @@ function App() {
           <Route path="jobs" element={<AdminJobs />} />
           <Route path="reviews" element={<AdminReviews />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="contact" element={<AdminContactMessages />} />
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="subscriptions" element={<AdminSubscriptions />} />
           <Route path="payments" element={<AdminPayments />} />
@@ -109,10 +120,12 @@ function App() {
           <Route path="settings" element={<AdminSettings />} />
           <Route path="audit" element={<AdminAudit />} />
         </Route>
+        </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

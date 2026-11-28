@@ -77,12 +77,15 @@ export interface ProfessionalProfile {
   skills: string[];
   yearsExperience: number;
   cityId: string;
+  cityName?: string;
   neighborhoodId?: string;
+  neighborhoodName?: string;
   serviceAreas: string[];
   availability: 'AVAILABLE' | 'BUSY' | 'UNAVAILABLE';
   verification: VerificationStatus;
   providerType: ProviderType;
   plan: PlanTier;
+  sponsored?: boolean;
   rating: number;
   reviewsCount: number;
   startingPrice?: { amount: number; currency: Currency };
@@ -196,6 +199,7 @@ export interface Payment {
   amount: number;
   currency: Currency;
   method: string;
+  details?: string;
   status: 'PENDING' | 'VALIDATED' | 'REJECTED';
   date: string;
 }

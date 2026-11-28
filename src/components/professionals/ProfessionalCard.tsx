@@ -2,11 +2,10 @@ import { Link } from 'react-router-dom';
 import { Star, BadgeCheck, MapPin, Phone } from 'lucide-react';
 import type { ProfessionalProfile } from '@/types';
 import { formatPrice } from '@/lib/utils';
-import { cities, neighborhoods } from '@/data/mock';
 
 export function ProfessionalCard({ profile, sponsored = false }: { profile: ProfessionalProfile; sponsored?: boolean }) {
-  const city = cities.find((c) => c.id === profile.cityId);
-  const neighborhood = neighborhoods.find((n) => n.id === profile.neighborhoodId);
+  const cityName = profile.cityName ?? '';
+  const neighborhoodName = profile.neighborhoodName;
 
   return (
     <article
@@ -58,7 +57,7 @@ export function ProfessionalCard({ profile, sponsored = false }: { profile: Prof
 
         <div className="mt-2 flex items-center gap-1 text-[11px] text-ink-500">
           <MapPin className="h-3 w-3 text-primary-500" />
-          <span className="truncate">{city?.name}{neighborhood ? ` — ${neighborhood.name}` : ''}</span>
+          <span className="truncate">{cityName || 'Localisation non renseignée'}{neighborhoodName ? ` — ${neighborhoodName}` : ''}</span>
         </div>
 
         <div className="mt-1 text-[11px] text-ink-500">
