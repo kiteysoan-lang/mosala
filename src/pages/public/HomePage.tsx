@@ -48,49 +48,54 @@ export function HomePage() {
           <div className="absolute inset-y-0 left-0 w-full bg-primary-700/20 sm:w-3/5" />
         </div>
         <div className="section relative py-12 sm:py-16 lg:py-20">
-          <div className="max-w-xl rounded-r-2xl">
-            <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-white drop-shadow-[0_2px_8px_rgba(10,26,48,0.55)] sm:text-5xl">
+          <div className="mx-auto w-full max-w-5xl text-center">
+            <h1 className="mx-auto max-w-3xl font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-white drop-shadow-[0_2px_8px_rgba(10,26,48,0.55)] sm:text-5xl">
               Trouvez le professionnel qu'il vous faut.
             </h1>
-            <p className="mt-4 max-w-lg text-base text-white drop-shadow-[0_1px_5px_rgba(10,26,48,0.65)] sm:text-lg">
+            <p className="mx-auto mt-4 max-w-2xl text-base text-white drop-shadow-[0_1px_5px_rgba(10,26,48,0.65)] sm:text-lg">
               Artisans, experts et services de qualité à Matadi et partout au Kongo-Central.
             </p>
 
             {/* Search bar */}
-            <form onSubmit={handleSearch} className="mt-7 rounded-2xl border border-white/20 bg-white p-2 text-ink-700 shadow-card-hover">
-              <div className="grid gap-1 sm:grid-cols-[1.15fr_.7fr_.8fr_auto]">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+            <form onSubmit={handleSearch} className="mx-auto mt-8 w-full max-w-5xl rounded-3xl border border-white/70 bg-white p-2.5 text-ink-700 shadow-[0_24px_70px_rgba(9,24,44,0.3)] sm:p-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[1.2fr_.8fr_.9fr_auto] lg:items-center">
+                <div className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
+                  <Search className="h-5 w-5 shrink-0 text-primary-600" />
                   <input
                     value={service}
                     onChange={(e) => setService(e.target.value)}
                     placeholder="Service recherché"
-                    className="input border-0 shadow-none pl-9 focus:ring-0"
+                    aria-label="Service recherché"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-700 shadow-none placeholder:text-ink-400 focus:ring-0"
                   />
                 </div>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+                <div className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
+                  <MapPin className="h-5 w-5 shrink-0 text-primary-600" />
                   <input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Ville (obligatoire)"
-                    className="input border-0 shadow-none pl-9 focus:ring-0"
+                    aria-label="Ville (obligatoire)"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-700 shadow-none placeholder:text-ink-400 focus:ring-0"
                     required
                   />
                 </div>
-                <input
-                  value={neighborhood}
-                  onChange={(e) => setNeighborhood(e.target.value)}
-                  placeholder="Quartier (facultatif)"
-                  className="input border-0 shadow-none focus:ring-0"
-                />
-                <button type="submit" className="btn-primary sm:px-6">
+                <div className="flex h-14 min-w-0 items-center rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
+                  <input
+                    value={neighborhood}
+                    onChange={(e) => setNeighborhood(e.target.value)}
+                    placeholder="Quartier (facultatif)"
+                    aria-label="Quartier (facultatif)"
+                    className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-700 shadow-none placeholder:text-ink-400 focus:ring-0"
+                  />
+                </div>
+                <button type="submit" className="btn-primary h-14 justify-center rounded-2xl px-6">
                   <Search className="h-4 w-4" /> Rechercher
                 </button>
               </div>
             </form>
 
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-primary-100">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-primary-100">
               <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> Prestataires vérifiés</span>
               <span className="flex items-center gap-1.5"><Users className="h-4 w-4" /> Compte unique client & prestataire</span>
               <span className="flex items-center gap-1.5"><FileCheck className="h-4 w-4" /> Devis encadrés</span>
