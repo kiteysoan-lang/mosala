@@ -17,17 +17,30 @@ function getDestination(destination?: string | null) {
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, signInWithGoogle, user, loading, configurationError } = useAuth();
+  const { signIn, signInWithGoogle, isAdmin, user, loading, configurationError } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!loading && user) {
-      const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(destination || '/client', { replace: true });
-    }
-  }, [loading, user, location.state, navigate]);
+    if (loading || !user) return;
+    let active = true;
+    const redirect = async () => {
+      try {
+        const admin = await isAdmin();
+        if (!active) return;
+        const requestedPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+        const requestedAdminPath = requestedPath?.startsWith('/admin/') ? getDestination(requestedPath) : null;
+        navigate(admin ? requestedAdminPath ?? '/admin' : getDestination(requestedPath), { replace: true });
+      } catch (redirectError: unknown) {
+        if (active) setError(getErrorMessage(redirectError));
+      }
+    };
+    void redirect();
+    return () => {
+      active = false;
+    };
+  }, [loading, user, location.state, isAdmin, navigate]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -36,8 +49,6 @@ export function LoginPage() {
     const formData = new FormData(event.currentTarget);
     try {
       await signIn(String(formData.get('email')), String(formData.get('password')));
-      const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(destination || '/client', { replace: true });
     } catch (submitError: unknown) {
       setError(getErrorMessage(submitError));
     } finally {
@@ -278,19 +289,46 @@ export function RegisterPage() {
 export function AuthCallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, loading, configurationError } = useAuth();
+  const { user, loading, isAdmin, configurationError } = useAuth();
   const params = new URLSearchParams(location.search);
-  const destination = getDestination(params.get('next'));
+  const requestedPath = params.get('next');
+  const destination = getDestination(requestedPath);
   const providerError = params.get('error_description') ?? params.get('error');
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!loading && user) navigate(destination, { replace: true });
-  }, [loading, user, destination, navigate]);
+    if (loading || !user) return;
+    let active = true;
+    const redirect = async () => {
+      try {
+        const admin = await isAdmin();
+        const requestedAdminPath = requestedPath?.startsWith('/admin/') ? destination : null;
+        if (active) navigate(admin ? requestedAdminPath ?? '/admin' : destination, { replace: true });
+      } catch (error: unknown) {
+        if (active) setRoleError(getErrorMessage(error));
+      }
+    };
+    void redirect();
+    return () => {
+      active = false;
+    };
+  }, [loading, user, isAdmin, requestedPath, destination, navigate]);
 
   if (loading) {
     return <div className="flex min-h-screen items-center justify-center bg-ink-50 p-6 text-sm text-ink-600" role="status">Connexion à Google…</div>;
   }
   if (user) {
+    if (roleError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-ink-50 p-6">
+          <div className="card w-full max-w-md p-6 text-center">
+            <h1 className="font-display text-xl font-bold text-ink-700">Redirection impossible</h1>
+            <p className="mt-3 text-sm text-error" role="alert">{roleError}</p>
+            <Link to="/login" className="btn-primary mt-5">Retour à la connexion</Link>
+          </div>
+        </div>
+      );
+    }
     return <div className="flex min-h-screen items-center justify-center bg-ink-50 p-6 text-sm text-ink-600" role="status">Redirection vers MOSALA…</div>;
   }
 

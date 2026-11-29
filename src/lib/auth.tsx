@@ -15,6 +15,7 @@ interface AuthContextValue {
   loading: boolean;
   configurationError: string | null;
   passwordRecovery: boolean;
+  isAdmin: () => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: (destination: string, forRegistration?: boolean) => Promise<void>;
   signUp: (
@@ -87,6 +88,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     configurationError,
     passwordRecovery,
+    isAdmin: async () => {
+      const { data, error } = await getSupabaseClient().rpc('is_admin');
+      if (error) throw error;
+      return data;
+    },
     signIn: async (email, password) => {
       const { data, error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
       if (error) throw error;
