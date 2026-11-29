@@ -12,7 +12,8 @@ import {
   loadAdminProviders, loadAdminQuotes, loadAdminReports, loadAdminRequests, loadAdminReviews,
   loadAdminSettings, loadAdminSubscriptionPlans, loadAdminUsers, loadAdminVerifications,
   loadPayments, loadPublicCatalog, loadAdminSponsored, reviewPayment, reviewVerification,
-  reviewCategorySuggestion, saveAdminSetting, setProviderPublished, setSponsoredListingActive, updateContactMessageStatus, updateReport,
+  reviewCategorySuggestion, saveAdminSetting, setAdminSubscriptionPlanActive, setProviderPublished,
+  setProviderVerification, setSponsoredListingActive, updateContactMessageStatus, updateReport,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
 import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
@@ -51,16 +52,32 @@ export function AdminProviders() {
   const load = useCallback(() => loadAdminProviders(), []);
   const { data: providers, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
   const togglePublished = async (id: string, published: boolean) => {
+    setActingId(id);
     try {
       await setProviderPublished(id, !published);
       setActionError(null);
       refresh();
     } catch (error: unknown) {
       setActionError(messageOf(error));
+    } finally {
+      setActingId(null);
     }
   };
-  return <div><PageHeader title="Prestataires" subtitle="Profils professionnels enregistrés." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Prestataire', 'Métier', 'Ville', 'Vérification', 'Publication', 'Plan', 'Action']} rows={(providers ?? []).map((provider) => [provider.display_name, provider.profession, provider.cityName, <VerificationBadge key={provider.id} status={provider.verification_status} />, provider.published ? 'Publié' : 'Non publié', provider.plan_tier, <button key={provider.id} disabled={provider.verification_status !== 'VERIFIED'} onClick={() => void togglePublished(provider.id, provider.published)} className="btn-outline px-3 py-1.5">{provider.published ? 'Dépublier' : 'Publier'}</button>])} />{!loading && !error && !providers?.length && <p className="mt-4 text-sm text-ink-500">Aucun profil professionnel enregistré.</p>}</div>;
+  const updateVerification = async (id: string, status: 'VERIFIED' | 'REJECTED') => {
+    setActingId(id);
+    try {
+      await setProviderVerification(id, status);
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    } finally {
+      setActingId(null);
+    }
+  };
+  return <div><PageHeader title="Prestataires" subtitle="Vérifiez les profils puis publiez-les dans le catalogue public." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Prestataire', 'Métier', 'Ville', 'Vérification', 'Publication', 'Plan', 'Actions']} rows={(providers ?? []).map((provider) => [provider.display_name, provider.profession, provider.cityName, <VerificationBadge key={provider.id} status={provider.verification_status} />, provider.published ? 'Publié' : 'Non publié', provider.plan_tier, <div key={provider.id} className="flex min-w-56 flex-wrap gap-2"><button disabled={actingId === provider.id || provider.verification_status === 'VERIFIED'} onClick={() => void updateVerification(provider.id, 'VERIFIED')} className="btn-accent px-3 py-1.5">{actingId === provider.id ? 'Traitement…' : provider.verification_status === 'VERIFIED' ? 'Vérifié' : 'Vérifier'}</button>{provider.verification_status !== 'REJECTED' && <button disabled={actingId === provider.id} onClick={() => void updateVerification(provider.id, 'REJECTED')} className="btn-outline px-3 py-1.5">{provider.verification_status === 'VERIFIED' ? 'Révoquer' : 'Refuser'}</button>}<button disabled={actingId === provider.id || provider.verification_status !== 'VERIFIED'} title={provider.verification_status !== 'VERIFIED' ? 'Le profil doit être vérifié avant publication.' : undefined} onClick={() => void togglePublished(provider.id, provider.published)} className="btn-outline px-3 py-1.5">{provider.published ? 'Dépublier' : 'Publier'}</button></div>])} />{!loading && !error && !providers?.length && <p className="mt-4 text-sm text-ink-500">Aucun profil professionnel enregistré.</p>}</div>;
 }
 
 export function AdminVerifications() {
@@ -78,7 +95,7 @@ export function AdminVerifications() {
       setActionError(messageOf(error));
     }
   };
-  return <div><PageHeader title="Vérifications" subtitle="Validez les demandes de vérification des prestataires." /><RemoteStatus loading={loading} error={error} /><Tabs tabs={[{ id: 'PENDING', label: 'En attente', count: records?.filter((item) => item.status === 'PENDING').length ?? 0 }, { id: 'VERIFIED', label: 'Validées' }, { id: 'REJECTED', label: 'Refusées' }, { id: 'all', label: 'Toutes' }]} active={active} onChange={setActive} />{actionError && <p className="my-3 text-sm text-error" role="alert">{actionError}</p>}<div className="mt-5"><Table headers={['Prestataire', 'Métier', 'Soumis', 'Documents', 'Statut', 'Actions']} rows={list.map((record) => [record.provider, record.profession, record.submitted_at.slice(0, 10), String(record.documentCount), <StatusBadge key={record.id} status={record.status} />, record.status === 'PENDING' ? <div key={record.id} className="flex gap-2"><button onClick={() => void decide(record.id, 'VERIFIED')} className="btn-accent px-3 py-1.5"><Check className="h-4 w-4" />Valider</button><button onClick={() => void decide(record.id, 'REJECTED')} className="btn-outline px-3 py-1.5"><X className="h-4 w-4" />Refuser</button></div> : '—'])} /></div>{!loading && !error && !list.length && <p className="mt-4 text-sm text-ink-500">Aucune demande dans cette catégorie.</p>}</div>;
+  return <div><PageHeader title="Vérifications" subtitle="Validez les demandes; publiez ensuite les profils validés depuis Prestataires." /><RemoteStatus loading={loading} error={error} /><Tabs tabs={[{ id: 'PENDING', label: 'En attente', count: records?.filter((item) => item.status === 'PENDING').length ?? 0 }, { id: 'VERIFIED', label: 'Validées' }, { id: 'REJECTED', label: 'Refusées' }, { id: 'all', label: 'Toutes' }]} active={active} onChange={setActive} />{actionError && <p className="my-3 text-sm text-error" role="alert">{actionError}</p>}<div className="mt-5"><Table headers={['Prestataire', 'Métier', 'Soumis', 'Documents', 'Statut', 'Actions']} rows={list.map((record) => [record.provider, record.profession, record.submitted_at.slice(0, 10), String(record.documentCount), <StatusBadge key={record.id} status={record.status} />, record.status === 'PENDING' ? <div key={record.id} className="flex gap-2"><button onClick={() => void decide(record.id, 'VERIFIED')} className="btn-accent px-3 py-1.5"><Check className="h-4 w-4" />Valider</button><button onClick={() => void decide(record.id, 'REJECTED')} className="btn-outline px-3 py-1.5"><X className="h-4 w-4" />Refuser</button></div> : '—'])} /></div>{!loading && !error && !list.length && <p className="mt-4 text-sm text-ink-500">Aucune demande dans cette catégorie.</p>}</div>;
 }
 
 export function AdminCategories() {
@@ -230,8 +247,22 @@ export function AdminContactMessages() {
 
 export function AdminSubscriptions() {
   const load = useCallback(() => loadAdminSubscriptionPlans(), []);
-  const { data, loading, error } = useRemoteData(load);
-  return <AdminTablePage title="Abonnements" subtitle="Formules commerciales enregistrées dans MOSALA." loading={loading} error={error} headers={['Formule', 'Prix', 'Période', 'Fonctionnalités', 'Statut']} rows={(data ?? []).map((plan) => [plan.name, plan.price === 0 ? 'Gratuit' : formatPrice(Number(plan.price), plan.currency), plan.billing_period, (plan.features ?? []).join(', '), plan.is_active ? 'Active' : 'Inactive'])} />;
+  const { data, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
+  const togglePlan = async (id: string, isActive: boolean) => {
+    setActingId(id);
+    try {
+      await setAdminSubscriptionPlanActive(id, !isActive);
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    } finally {
+      setActingId(null);
+    }
+  };
+  return <div><PageHeader title="Abonnements" subtitle="Gérez les formules commerciales disponibles dans MOSALA." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Formule', 'Prix', 'Période', 'Fonctionnalités', 'Statut', 'Action']} rows={(data ?? []).map((plan) => [plan.name, plan.price === 0 ? 'Gratuit' : formatPrice(Number(plan.price), plan.currency), plan.billing_period, (plan.features ?? []).join(', '), plan.is_active ? 'Active' : 'Inactive', <button key={plan.id} disabled={actingId === plan.id} onClick={() => void togglePlan(plan.id, plan.is_active)} className="btn-outline px-3 py-1.5">{actingId === plan.id ? 'Enregistrement…' : plan.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
 }
 
 export function AdminPayments() {

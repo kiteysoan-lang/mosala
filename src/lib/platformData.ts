@@ -1153,6 +1153,11 @@ export async function loadAdminSubscriptionPlans() {
   );
 }
 
+export async function setAdminSubscriptionPlanActive(planId: string, isActive: boolean) {
+  const { error } = await client().from('subscription_plans').update({ is_active: isActive }).eq('id', planId);
+  if (error) throw new Error(error.message);
+}
+
 export async function loadAdminSponsored() {
   const db = client();
   const listings = await rows<{
@@ -1212,7 +1217,23 @@ export async function reviewPayment(paymentId: string, status: 'VALIDATED' | 'RE
 }
 
 export async function setProviderPublished(profileId: string, published: boolean) {
-  const { error } = await client().from('professional_profiles').update({ published }).eq('id', profileId);
+  const { error } = await client().rpc('admin_set_provider_published', {
+    p_profile_id: profileId,
+    p_published: published,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function setProviderVerification(
+  profileId: string,
+  status: 'VERIFIED' | 'REJECTED',
+  reason = '',
+) {
+  const { error } = await client().rpc('admin_set_provider_verification', {
+    p_profile_id: profileId,
+    p_status: status,
+    p_reason: reason.trim() || null,
+  });
   if (error) throw new Error(error.message);
 }
 
