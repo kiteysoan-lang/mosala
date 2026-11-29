@@ -98,6 +98,15 @@ export interface PublicCatalog {
   }>;
 }
 
+export interface CategorySuggestion {
+  id: string;
+  proposed_name: string;
+  description: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  admin_note: string | null;
+  created_at: string;
+}
+
 export async function loadPublicCatalog(): Promise<PublicCatalog> {
   const db = client();
   const [categoryRows, serviceRows, countryRows, provinceRows, cityRows, neighborhoodRows, providerRows, planRows] = await Promise.all([
@@ -628,10 +637,32 @@ export async function loadProviderProfile(userId: string) {
   return data;
 }
 
+async function syncProviderCategories(profileId: string, categoryIds: Set<string>) {
+  const db = client();
+  const existingCategories = await rows<{ category_id: string }>(
+    db.from('professional_categories').select('category_id').eq('professional_profile_id', profileId)
+  );
+  const existingIds = new Set(existingCategories.map((category) => category.category_id));
+  const additions = [...categoryIds].filter((categoryId) => !existingIds.has(categoryId));
+  if (additions.length) {
+    const { error } = await db.from('professional_categories').insert(
+      additions.map((category_id) => ({ professional_profile_id: profileId, category_id }))
+    );
+    if (error) throw new Error(error.message);
+  }
+  const removals = [...existingIds].filter((categoryId) => !categoryIds.has(categoryId));
+  if (removals.length) {
+    const { error } = await db.from('professional_categories').delete()
+      .eq('professional_profile_id', profileId).in('category_id', removals);
+    if (error) throw new Error(error.message);
+  }
+}
+
 export async function saveProviderProfile(userId: string, profile: {
   slug: string;
   display_name: string;
   profession: string;
+  primary_category_id: string | null;
   bio: string;
   provider_type: ProfessionalProfile['providerType'];
   city_id: string | null;
@@ -644,11 +675,28 @@ export async function saveProviderProfile(userId: string, profile: {
   const db = client();
   const { data: existing, error: existingError } = await db.from('professional_profiles').select('id').eq('user_id', userId).maybeSingle();
   if (existingError) throw new Error(existingError.message);
-  const query = existing
-    ? db.from('professional_profiles').update(profile).eq('user_id', userId)
-    : db.from('professional_profiles').insert({ ...profile, user_id: userId });
-  const { error } = await query;
-  if (error) throw new Error(error.message);
+  let profileId: string | undefined = existing?.id;
+  if (existing) {
+    const { error } = await db.from('professional_profiles').update(profile).eq('user_id', userId);
+    if (error) throw new Error(error.message);
+  } else {
+    const { data, error } = await db.from('professional_profiles').insert({ ...profile, user_id: userId }).select('id').single();
+    if (error) throw new Error(error.message);
+    profileId = data.id;
+  }
+  if (!profileId) throw new Error('Impossible de retrouver le profil professionnel enregistré.');
+
+  const serviceAssignments = await rows<{ service_id: string }>(
+    db.from('professional_services').select('service_id').eq('professional_profile_id', profileId)
+  );
+  const serviceCategories = serviceAssignments.length
+    ? await rows<{ category_id: string }>(
+      db.from('services').select('category_id').in('id', serviceAssignments.map((assignment) => assignment.service_id))
+    )
+    : [];
+  const categories = new Set(serviceCategories.map((service) => service.category_id));
+  if (profile.primary_category_id) categories.add(profile.primary_category_id);
+  await syncProviderCategories(profileId, categories);
 }
 
 export async function saveProviderRates(userId: string, startingPrice: number | null, currency: Currency) {
@@ -700,23 +748,11 @@ export async function saveProviderServices(profileId: string, serviceIds: string
     ? await rows<{ category_id: string }>(db.from('services').select('category_id').in('id', serviceIds))
     : [];
   const requestedCategoryIds = new Set(categories.map((service) => service.category_id));
-  const existingCategories = await rows<{ category_id: string }>(
-    db.from('professional_categories').select('category_id').eq('professional_profile_id', profileId)
+  const primaryCategory = await rows<{ primary_category_id: string | null }>(
+    db.from('professional_profiles').select('primary_category_id').eq('id', profileId)
   );
-  const existingCategoryIds = new Set(existingCategories.map((category) => category.category_id));
-  const categoryAdditions = [...requestedCategoryIds].filter((categoryId) => !existingCategoryIds.has(categoryId));
-  if (categoryAdditions.length) {
-    const { error } = await db.from('professional_categories').insert(
-      categoryAdditions.map((category_id) => ({ professional_profile_id: profileId, category_id }))
-    );
-    if (error) throw new Error(error.message);
-  }
-  const categoryRemovals = [...existingCategoryIds].filter((categoryId) => !requestedCategoryIds.has(categoryId));
-  if (categoryRemovals.length) {
-    const { error } = await db.from('professional_categories').delete()
-      .eq('professional_profile_id', profileId).in('category_id', categoryRemovals);
-    if (error) throw new Error(error.message);
-  }
+  if (primaryCategory[0]?.primary_category_id) requestedCategoryIds.add(primaryCategory[0].primary_category_id);
+  await syncProviderCategories(profileId, requestedCategoryIds);
 }
 
 export async function loadProviderPortfolio(userId: string) {
@@ -1204,9 +1240,54 @@ export async function loadAdminLocations() {
   };
 }
 
-export async function createAdminCategory(input: { name: string; description: string }) {
-  const slug = input.name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export async function submitCategorySuggestion(userId: string, name: string, description: string) {
+  const proposedName = name.trim();
+  if (proposedName.length < 2 || proposedName.length > 100) {
+    throw new Error('Le nom du métier doit contenir entre 2 et 100 caractères.');
+  }
+  const { error } = await client().from('category_suggestions').insert({
+    submitted_by: userId,
+    proposed_name: proposedName,
+    description: description.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function loadAdminCategorySuggestions() {
+  return rows<CategorySuggestion>(
+    client().from('category_suggestions')
+      .select('id,proposed_name,description,status,admin_note,created_at')
+      .order('created_at', { ascending: false })
+  );
+}
+
+function categorySlug(name: string) {
+  return name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export async function reviewCategorySuggestion(
+  suggestion: CategorySuggestion,
+  decision: 'APPROVED' | 'REJECTED',
+  correctedName: string,
+) {
+  const name = correctedName.trim();
+  if (decision === 'APPROVED' && !categorySlug(name)) {
+    throw new Error('Saisissez un nom de catégorie valide avant de l’approuver.');
+  }
+  const { error } = await client().rpc('review_category_suggestion', {
+    p_suggestion_id: suggestion.id,
+    p_decision: decision,
+    p_corrected_name: decision === 'APPROVED' ? name : null,
+    p_slug: decision === 'APPROVED' ? categorySlug(name) : null,
+    p_description: suggestion.description,
+    p_admin_note: null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function createAdminCategory(input: { name: string; description: string }) {
+  const slug = categorySlug(input.name);
   if (!slug) throw new Error('Le nom de la catégorie est obligatoire.');
   const { error } = await client().from('categories').insert({
     name: input.name.trim(),

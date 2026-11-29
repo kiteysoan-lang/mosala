@@ -8,11 +8,11 @@ import { StatCard, Table, Tabs } from '@/components/shared';
 import { StatusBadge, VerificationBadge } from '@/components/shared/Badges';
 import {
   createAdminCategory, createAdminCity, createAdminNeighborhood, loadAdminAuditLogs,
-  loadAdminDistributionStats, loadAdminJobs, loadAdminLocations, loadAdminNotifications, loadContactMessages,
+  loadAdminCategorySuggestions, loadAdminDistributionStats, loadAdminJobs, loadAdminLocations, loadAdminNotifications, loadContactMessages,
   loadAdminProviders, loadAdminQuotes, loadAdminReports, loadAdminRequests, loadAdminReviews,
   loadAdminSettings, loadAdminSubscriptionPlans, loadAdminUsers, loadAdminVerifications,
   loadPayments, loadPublicCatalog, loadAdminSponsored, reviewPayment, reviewVerification,
-  saveAdminSetting, setProviderPublished, setSponsoredListingActive, updateContactMessageStatus, updateReport,
+  reviewCategorySuggestion, saveAdminSetting, setProviderPublished, setSponsoredListingActive, updateContactMessageStatus, updateReport,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
 import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
@@ -82,10 +82,27 @@ export function AdminVerifications() {
 }
 
 export function AdminCategories() {
-  const load = useCallback(() => loadPublicCatalog(), []);
+  const load = useCallback(async () => {
+    const [catalog, suggestions] = await Promise.all([loadPublicCatalog(), loadAdminCategorySuggestions()]);
+    return { catalog, suggestions };
+  }, []);
   const { data, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [correctedNames, setCorrectedNames] = useState<Record<string, string>>({});
+  const decideSuggestion = async (suggestion: NonNullable<typeof data>['suggestions'][number], decision: 'APPROVED' | 'REJECTED') => {
+    try {
+      await reviewCategorySuggestion(
+        suggestion,
+        decision,
+        correctedNames[suggestion.id] ?? suggestion.proposed_name,
+      );
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    }
+  };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -101,7 +118,7 @@ export function AdminCategories() {
       setActionError(messageOf(error));
     }
   };
-  return <div><PageHeader title="Catégories" subtitle="Catégories publiques lues depuis le catalogue MOSALA." /><RemoteStatus loading={loading} error={error} /><form onSubmit={(event) => void submit(event)} className="card mb-5 grid gap-3 p-5 sm:grid-cols-[1fr_2fr_auto]"><AdminField label="Nom" name="name" required /><AdminField label="Description" name="description" /><button className="btn-primary self-end"><Plus className="h-4 w-4" />Ajouter</button></form>{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}{saved && <p className="mb-3 text-sm text-accent-700" role="status">Catégorie créée.</p>}<Table headers={['Catégorie', 'Description', 'Services']} rows={(data?.categories ?? []).map((category) => [category.name, category.description, String(category.servicesCount)])} /></div>;
+  return <div><PageHeader title="Catégories" subtitle="Gérez les catégories et les métiers proposés par les prestataires." /><RemoteStatus loading={loading} error={error} /><form onSubmit={(event) => void submit(event)} className="card mb-5 grid gap-3 p-5 sm:grid-cols-[1fr_2fr_auto]"><AdminField label="Nom" name="name" required /><AdminField label="Description" name="description" /><button className="btn-primary self-end"><Plus className="h-4 w-4" />Ajouter</button></form>{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}{saved && <p className="mb-3 text-sm text-accent-700" role="status">Catégorie créée.</p>}<h2 className="mb-3 font-semibold text-ink-700">Métiers proposés</h2><Table headers={['Proposition', 'Description', 'Nom corrigé', 'Date', 'Statut', 'Actions']} rows={(data?.suggestions ?? []).map((suggestion) => [suggestion.proposed_name, suggestion.description || '—', suggestion.status === 'PENDING' ? <input key={suggestion.id} aria-label={`Nom corrigé pour ${suggestion.proposed_name}`} value={correctedNames[suggestion.id] ?? suggestion.proposed_name} onChange={(event) => setCorrectedNames((current) => ({ ...current, [suggestion.id]: event.target.value }))} maxLength={100} className="input min-w-48" /> : '—', suggestion.created_at.slice(0, 10), suggestion.status, suggestion.status === 'PENDING' ? <div key={suggestion.id} className="flex gap-2"><button onClick={() => void decideSuggestion(suggestion, 'APPROVED')} className="btn-accent px-3 py-1.5"><Check className="h-4 w-4" />Valider</button><button onClick={() => void decideSuggestion(suggestion, 'REJECTED')} className="btn-outline px-3 py-1.5"><X className="h-4 w-4" />Refuser</button></div> : '—'])} />{!loading && !error && !data?.suggestions.length && <p className="mt-3 text-sm text-ink-500">Aucune proposition de métier en attente.</p>}<h2 className="mb-3 mt-8 font-semibold text-ink-700">Catalogue des catégories</h2><Table headers={['Catégorie', 'Description', 'Services']} rows={(data?.catalog.categories ?? []).map((category) => [category.name, category.description, String(category.servicesCount)])} /></div>;
 }
 
 export function AdminLocations() {

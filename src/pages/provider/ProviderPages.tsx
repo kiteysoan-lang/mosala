@@ -16,6 +16,7 @@ import {
   loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
   loadUserJobs, loadClientConversations, replyToReview, requestSubscription,
   saveProviderProfile, saveProviderRates, saveProviderServices, sendMessage, startConversation,
+  submitCategorySuggestion,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
 import type { Currency, ProfessionalProfile } from '@/types';
@@ -56,6 +57,13 @@ export function ProviderProfile() {
   const { data: profile, loading, error, refresh } = useRemoteData(load);
   const [cityId, setCityId] = useState('');
   const [neighborhoodId, setNeighborhoodId] = useState('');
+  const [primaryCategoryId, setPrimaryCategoryId] = useState('');
+  const [showCategoryProposal, setShowCategoryProposal] = useState(false);
+  const [categoryProposal, setCategoryProposal] = useState('');
+  const [categoryDescription, setCategoryDescription] = useState('');
+  const [proposalError, setProposalError] = useState<string | null>(null);
+  const [proposalSent, setProposalSent] = useState(false);
+  const [submittingProposal, setSubmittingProposal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -63,11 +71,21 @@ export function ProviderProfile() {
   useEffect(() => {
     setCityId(profile?.city_id ?? '');
     setNeighborhoodId(profile?.neighborhood_id ?? '');
-  }, [profile]);
+    const savedCategory = catalog?.categories.find((category) =>
+      category.id === profile?.primary_category_id
+      || category.name.toLocaleLowerCase() === profile?.profession?.toLocaleLowerCase()
+    );
+    setPrimaryCategoryId(savedCategory?.id ?? '');
+  }, [profile, catalog?.categories]);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user) return;
     const formData = new FormData(event.currentTarget);
+    const selectedCategory = catalog?.categories.find((category) => category.id === primaryCategoryId);
+    if (!selectedCategory) {
+      setSaveError('Choisissez votre métier dans la liste des catégories.');
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     setSaved(false);
@@ -76,13 +94,14 @@ export function ProviderProfile() {
       await saveProviderProfile(user.id, {
         slug: profile?.slug || providerSlug(name),
         display_name: name,
-        profession: String(formData.get('profession')),
+        profession: selectedCategory.name,
+        primary_category_id: selectedCategory.id,
         bio: String(formData.get('bio')),
         provider_type: String(formData.get('provider_type')) as ProfessionalProfile['providerType'],
         city_id: String(formData.get('city_id')) || null,
         neighborhood_id: String(formData.get('neighborhood_id')) || null,
         years_experience: Number(formData.get('years_experience')) || 0,
-        availability: String(formData.get('availability')) as ProfessionalProfile['availability'],
+        availability: profile?.availability ?? 'AVAILABLE',
         phone: String(formData.get('phone')) || null,
         whatsapp: String(formData.get('whatsapp')) || null,
       });
@@ -94,8 +113,25 @@ export function ProviderProfile() {
       setSaving(false);
     }
   };
+  const proposeCategory = async () => {
+    if (!user) return;
+    setSubmittingProposal(true);
+    setProposalError(null);
+    setProposalSent(false);
+    try {
+      await submitCategorySuggestion(user.id, categoryProposal, categoryDescription);
+      setCategoryProposal('');
+      setCategoryDescription('');
+      setShowCategoryProposal(false);
+      setProposalSent(true);
+    } catch (error: unknown) {
+      setProposalError(messageOf(error));
+    } finally {
+      setSubmittingProposal(false);
+    }
+  };
   return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-500 text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}</div></div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><Field label="Métier" name="profession" value={profile?.profession ?? ''} required /><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><div><label className="label" htmlFor="provider-category">Métier / catégorie</label><select id="provider-category" name="primary_category_id" value={primaryCategoryId} onChange={(event) => setPrimaryCategoryId(event.target.value)} required className="input"><option value="">Choisir un métier</option>{(catalog?.categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" onClick={() => { setShowCategoryProposal((shown) => !shown); setProposalError(null); setProposalSent(false); }} className="mt-2 text-left text-sm font-medium text-primary-600 hover:underline">Mon métier n’est pas dans la liste ?</button>{showCategoryProposal && <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-4"><label className="label" htmlFor="category-proposal">Métier à proposer</label><input id="category-proposal" value={categoryProposal} onChange={(event) => setCategoryProposal(event.target.value)} maxLength={100} className="input" placeholder="Ex. Réparateur de panneaux solaires" /><label className="label mt-3" htmlFor="category-description">Précision (facultative)</label><textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} className="input min-h-[80px]" placeholder="Décrivez brièvement cette activité" /><button type="button" onClick={() => void proposeCategory()} disabled={submittingProposal || categoryProposal.trim().length < 2} className="btn-outline mt-3">{submittingProposal ? 'Envoi…' : 'Envoyer à l’administration'}</button>{proposalError && <p className="mt-2 text-sm text-error" role="alert">{proposalError}</p>}</div>}{proposalSent && <p className="mt-2 text-sm text-accent-700" role="status">Proposition envoyée. L’administration la vérifiera avant de l’ajouter au catalogue.</p>}</div><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
       <div className="mt-4"><label className="label" htmlFor="provider-bio">Présentation</label><textarea id="provider-bio" name="bio" className="input min-h-[120px]" defaultValue={profile?.bio ?? ''} /></div>
       {saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Profil enregistré. Sa publication nécessite une validation administrateur.</p>}
       <button disabled={saving} className="btn-primary mt-6">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
@@ -422,6 +458,7 @@ export function ProviderSettings() {
     try {
       await saveProviderProfile(user.id, {
         slug: profile.slug, display_name: profile.display_name, profession: profile.profession,
+        primary_category_id: profile.primary_category_id ?? null,
         bio: profile.bio ?? '', provider_type: profile.provider_type,
         city_id: String(form.get('city_id')) || null,
         neighborhood_id: String(form.get('neighborhood_id')) || null,
