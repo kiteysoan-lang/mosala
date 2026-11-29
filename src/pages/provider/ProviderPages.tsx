@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   FileText, FileCheck, Briefcase, Star, Eye, Users, TrendingUp, User,
   Plus, MapPin, Upload, MessageSquare, CheckCircle2, Send, Trash2,
+  LocateFixed,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/ClientLayout';
 import { StatCard, Tabs } from '@/components/shared';
@@ -13,11 +14,12 @@ import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
 import {
   addPortfolioItem, confirmJob, createOrUpdateQuote, deletePortfolioItem,
   loadProviderPortfolio, loadProviderProfile, loadProviderQuotes, loadProviderRequests,
-  loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
+  loadProviderLocationSharing, loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
   loadUserJobs, loadClientConversations, replyToReview, requestSubscription,
-  saveProviderProfile, saveProviderRates, saveProviderServices, sendMessage, startConversation,
+  saveProviderProfile, saveProviderRates, saveProviderServices, setProviderLocationSharing, sendMessage, startConversation,
   submitCategorySuggestion,
 } from '@/lib/platformData';
+import { approximateCoordinates, locateDevice } from '@/lib/geolocation';
 import { formatPrice } from '@/lib/utils';
 import type { Currency, ProfessionalProfile } from '@/types';
 import type { ReactNode } from 'react';
@@ -53,7 +55,14 @@ export function ProviderDashboard() {
 export function ProviderProfile() {
   const { user } = useAuth();
   const { data: catalog } = usePublicCatalog();
-  const load = useCallback(() => user ? loadProviderProfile(user.id) : Promise.resolve(null), [user]);
+  const load = useCallback(async () => {
+    if (!user) return null;
+    const [provider, locationSharingEnabled] = await Promise.all([
+      loadProviderProfile(user.id),
+      loadProviderLocationSharing(user.id),
+    ]);
+    return provider ? { ...provider, location_sharing_enabled: locationSharingEnabled } : null;
+  }, [user]);
   const { data: profile, loading, error, refresh } = useRemoteData(load);
   const [cityId, setCityId] = useState('');
   const [neighborhoodId, setNeighborhoodId] = useState('');
@@ -67,7 +76,11 @@ export function ProviderProfile() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [locationSaving, setLocationSaving] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationUpdated, setLocationUpdated] = useState<boolean | null>(null);
   const displayName = profile?.display_name || [user?.user_metadata.first_name, user?.user_metadata.last_name].filter(Boolean).join(' ');
+  const locationSharingEnabled = locationUpdated ?? profile?.location_sharing_enabled ?? false;
   useEffect(() => {
     setCityId(profile?.city_id ?? '');
     setNeighborhoodId(profile?.neighborhood_id ?? '');
@@ -130,12 +143,33 @@ export function ProviderProfile() {
       setSubmittingProposal(false);
     }
   };
+  const toggleLocationSharing = async () => {
+    if (!user || !profile) return;
+    setLocationSaving(true);
+    setLocationError(null);
+    setLocationUpdated(null);
+    try {
+      const nextEnabled = !locationSharingEnabled;
+      if (!nextEnabled) {
+        await setProviderLocationSharing(user.id, null);
+      } else {
+        const coordinates = approximateCoordinates(await locateDevice());
+        await setProviderLocationSharing(user.id, coordinates);
+      }
+      setLocationUpdated(nextEnabled);
+      refresh();
+    } catch (error: unknown) {
+      setLocationError(messageOf(error));
+    } finally {
+      setLocationSaving(false);
+    }
+  };
   return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-500 text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}</div></div>
       <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><div><label className="label" htmlFor="provider-category">Métier / catégorie</label><select id="provider-category" name="primary_category_id" value={primaryCategoryId} onChange={(event) => setPrimaryCategoryId(event.target.value)} required className="input"><option value="">Choisir un métier</option>{(catalog?.categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" onClick={() => { setShowCategoryProposal((shown) => !shown); setProposalError(null); setProposalSent(false); }} className="mt-2 text-left text-sm font-medium text-primary-600 hover:underline">Mon métier n’est pas dans la liste ?</button>{showCategoryProposal && <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-4"><label className="label" htmlFor="category-proposal">Métier à proposer</label><input id="category-proposal" value={categoryProposal} onChange={(event) => setCategoryProposal(event.target.value)} maxLength={100} className="input" placeholder="Ex. Réparateur de panneaux solaires" /><label className="label mt-3" htmlFor="category-description">Précision (facultative)</label><textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} className="input min-h-[80px]" placeholder="Décrivez brièvement cette activité" /><button type="button" onClick={() => void proposeCategory()} disabled={submittingProposal || categoryProposal.trim().length < 2} className="btn-outline mt-3">{submittingProposal ? 'Envoi…' : 'Envoyer à l’administration'}</button>{proposalError && <p className="mt-2 text-sm text-error" role="alert">{proposalError}</p>}</div>}{proposalSent && <p className="mt-2 text-sm text-accent-700" role="status">Proposition envoyée. L’administration la vérifiera avant de l’ajouter au catalogue.</p>}</div><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
       <div className="mt-4"><label className="label" htmlFor="provider-bio">Présentation</label><textarea id="provider-bio" name="bio" className="input min-h-[120px]" defaultValue={profile?.bio ?? ''} /></div>
       {saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Profil enregistré. Sa publication nécessite une validation administrateur.</p>}
       <button disabled={saving} className="btn-primary mt-6">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
-    </div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">État du profil</h3><div className="mt-4 space-y-3 text-sm"><Info label="Publication" value={profile?.published ? 'Publié' : 'En attente de publication'} /><Info label="Vérification" value={profile?.verification_status ?? 'NOT_SUBMITTED'} /><Info label="Services" value={<Link to="/provider/services" className="text-primary-600">Gérer mes services</Link>} /></div></div></form></div>;
+    </div><div className="card h-fit p-5"><h3 className="font-semibold text-ink-700">État du profil</h3><div className="mt-4 space-y-3 text-sm"><Info label="Publication" value={profile?.published ? 'Publié' : 'En attente de publication'} /><Info label="Vérification" value={profile?.verification_status ?? 'NOT_SUBMITTED'} /><Info label="Services" value={<Link to="/provider/services" className="text-primary-600">Gérer mes services</Link>} /></div><div className="mt-5 border-t border-ink-100 pt-4"><h4 className="flex items-center gap-2 font-semibold text-ink-700"><LocateFixed className="h-4 w-4 text-primary-600" />Recherche de proximité</h4><p className="mt-2 text-sm text-ink-500">Partagez une position approximative (précision d’environ 1 km). Les coordonnées ne sont pas visibles publiquement et servent uniquement au classement. Seuls les profils vérifiés, publiés et disponibles apparaissent.</p><button type="button" disabled={!profile || locationSaving} onClick={() => void toggleLocationSharing()} className="btn-outline mt-3 w-full">{locationSaving ? 'Mise à jour…' : locationSharingEnabled ? 'Désactiver le partage' : 'Activer la proximité'}</button>{locationError && <p className="mt-2 text-sm text-error" role="alert">{locationError}</p>}{locationUpdated !== null && <p className="mt-2 text-sm text-accent-700" role="status">{locationUpdated ? 'Partage de position activé.' : 'Partage de position désactivé.'}</p>}{locationSharingEnabled && <p className="mt-2 text-xs text-accent-700">Votre position est partagée pour le classement de proximité.</p>}</div></div></form></div>;
 }
 
 export function ProviderServices() {

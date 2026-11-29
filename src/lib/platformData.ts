@@ -98,6 +98,10 @@ export interface PublicCatalog {
   }>;
 }
 
+export interface NearbyProviderResult {
+  professional_profile_id: string;
+}
+
 export interface CategorySuggestion {
   id: string;
   proposed_name: string;
@@ -228,6 +232,26 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
       popular: plan.tier === 'PREMIUM',
     })),
   };
+}
+
+export async function loadNearbyProviders(latitude: number, longitude: number): Promise<NearbyProviderResult[]> {
+  const { data, error } = await client().rpc('search_nearby_providers', {
+    p_lat: latitude,
+    p_lon: longitude,
+    p_limit: 100,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as NearbyProviderResult[];
+}
+
+export async function findNearestCity(latitude: number, longitude: number) {
+  const { data, error } = await client().rpc('find_nearest_city', {
+    p_lat: latitude,
+    p_lon: longitude,
+  });
+  if (error) throw new Error(error.message);
+  const cities = (data ?? []) as Array<{ city_id: string; city_name: string }>;
+  return cities[0] ?? null;
 }
 
 export async function loadReviews(professionalProfileId: string) {
@@ -637,6 +661,17 @@ export async function loadProviderProfile(userId: string) {
   return data;
 }
 
+export async function loadProviderLocationSharing(userId: string) {
+  const db = client();
+  const { data: profile, error: profileError } = await db.from('professional_profiles').select('id').eq('user_id', userId).maybeSingle();
+  if (profileError) throw new Error(profileError.message);
+  if (!profile) return false;
+  const locations = await rows<{ professional_profile_id: string }>(
+    db.from('professional_private_locations').select('professional_profile_id').eq('professional_profile_id', profile.id)
+  );
+  return locations.length > 0;
+}
+
 async function syncProviderCategories(profileId: string, categoryIds: Set<string>) {
   const db = client();
   const existingCategories = await rows<{ category_id: string }>(
@@ -697,6 +732,29 @@ export async function saveProviderProfile(userId: string, profile: {
   const categories = new Set(serviceCategories.map((service) => service.category_id));
   if (profile.primary_category_id) categories.add(profile.primary_category_id);
   await syncProviderCategories(profileId, categories);
+}
+
+export async function setProviderLocationSharing(
+  userId: string,
+  coordinates: { latitude: number; longitude: number } | null,
+) {
+  const db = client();
+  const { data: profile, error: profileError } = await db.from('professional_profiles').select('id').eq('user_id', userId).maybeSingle();
+  if (profileError) throw new Error(profileError.message);
+  if (!profile) throw new Error('Créez votre profil professionnel avant d’activer la proximité.');
+
+  if (coordinates) {
+    const { error } = await db.from('professional_private_locations').upsert({
+      professional_profile_id: profile.id,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'professional_profile_id' });
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await db.from('professional_private_locations').delete().eq('professional_profile_id', profile.id);
+    if (error) throw new Error(error.message);
+  }
 }
 
 export async function saveProviderRates(userId: string, startingPrice: number | null, currency: Currency) {
@@ -934,6 +992,115 @@ export async function loadAdminUsers() {
     status: profile.is_active ? 'active' : 'suspended',
     joinedAt: profile.created_at.slice(0, 10),
   }));
+}
+
+export async function loadAdminUserDetail(userId: string) {
+  const db = client();
+  const [profiles, roleRows, providerRows] = await Promise.all([
+    rows<{
+      id: string; email: string | null; first_name: string | null; last_name: string | null;
+      phone: string | null; avatar_url: string | null; is_active: boolean; created_at: string;
+    }>(db.from('profiles').select('id,email,first_name,last_name,phone,avatar_url,is_active,created_at').eq('id', userId)),
+    rows<{ role: string }>(db.from('user_roles').select('role').eq('user_id', userId)),
+    rows<{ id: string; display_name: string }>(db.from('professional_profiles').select('id,display_name').eq('user_id', userId)),
+  ]);
+  const profile = profiles[0];
+  if (!profile) return null;
+  return {
+    ...profile,
+    roles: roleRows.map((role) => role.role),
+    provider: providerRows[0] ?? null,
+  };
+}
+
+export async function saveAdminUserDetail(userId: string, profile: {
+  first_name: string; last_name: string; phone: string;
+}) {
+  const { error } = await client().from('profiles').update(profile).eq('id', userId);
+  if (error) throw new Error(error.message);
+}
+
+export async function loadAdminProviderDetail(profileId: string) {
+  const db = client();
+  const providerRows = await rows<{
+    id: string; user_id: string; slug: string; display_name: string; profession: string; bio: string | null;
+    provider_type: ProfessionalProfile['providerType']; city_id: string | null; neighborhood_id: string | null;
+    availability: string; verification_status: ProfessionalProfile['verification']; plan_tier: PlanTier;
+    years_experience: number; starting_price: number | null; starting_currency: Currency | null;
+    phone: string | null; whatsapp: string | null; published: boolean; created_at: string;
+  }>(db.from('professional_profiles').select('id,user_id,slug,display_name,profession,bio,provider_type,city_id,neighborhood_id,availability,verification_status,plan_tier,years_experience,starting_price,starting_currency,phone,whatsapp,published,created_at').eq('id', profileId));
+  const provider = providerRows[0];
+  if (!provider) return null;
+  const [profiles, cities] = await Promise.all([
+    rows<{
+      id: string; email: string | null; first_name: string | null; last_name: string | null;
+      phone: string | null; is_active: boolean;
+    }>(db.from('profiles').select('id,email,first_name,last_name,phone,is_active').eq('id', provider.user_id)),
+    provider.city_id
+      ? rows<{ id: string; name: string }>(db.from('cities').select('id,name').eq('id', provider.city_id))
+      : Promise.resolve([]),
+  ]);
+  return {
+    ...provider,
+    cityName: cities[0]?.name ?? 'Non renseignée',
+    account: profiles[0] ?? null,
+  };
+}
+
+export async function saveAdminProviderDetail(profileId: string, profile: {
+  display_name: string; profession: string; bio: string; phone: string; whatsapp: string;
+}) {
+  const { error } = await client().from('professional_profiles').update(profile).eq('id', profileId);
+  if (error) throw new Error(error.message);
+}
+
+export async function loadAdminDisputesForUser(userId: string) {
+  const db = client();
+  const providers = await rows<{ id: string }>(
+    db.from('professional_profiles').select('id').eq('user_id', userId)
+  );
+  const jobs = await Promise.all([
+    rows<{
+      id: string; reference: string; request_id: string; status: string;
+    }>(db.from('jobs').select('id,reference,request_id,status').eq('client_id', userId)),
+    providers.length
+      ? rows<{
+        id: string; reference: string; request_id: string; status: string;
+      }>(db.from('jobs').select('id,reference,request_id,status').in('professional_profile_id', providers.map((provider) => provider.id)))
+      : Promise.resolve([]),
+  ]);
+  const jobMap = new Map([...jobs[0], ...jobs[1]].map((job) => [job.id, job]));
+  const jobIds = [...jobMap.keys()];
+  if (!jobIds.length) return [];
+  const disputes = await rows<{
+    id: string; job_id: string; opened_by: string; reason: string; status: string;
+    resolution: string | null; created_at: string; resolved_at: string | null;
+  }>(db.from('disputes').select('id,job_id,opened_by,reason,status,resolution,created_at,resolved_at').in('job_id', jobIds).order('created_at', { ascending: false }));
+  const requestIds = [...new Set(disputes.map((dispute) => jobMap.get(dispute.job_id)?.request_id).filter((id): id is string => !!id))];
+  const requests = requestIds.length
+    ? await rows<{ id: string; title: string }>(db.from('service_requests').select('id,title').in('id', requestIds))
+    : [];
+  const requestMap = new Map(requests.map((request) => [request.id, request.title]));
+  return disputes.map((dispute) => {
+    const job = jobMap.get(dispute.job_id);
+    return {
+      ...dispute,
+      jobReference: job?.reference ?? '',
+      jobStatus: job?.status ?? '',
+      requestTitle: job ? requestMap.get(job.request_id) ?? 'Demande sans titre' : 'Demande inconnue',
+    };
+  });
+}
+
+export async function resolveAdminDispute(disputeId: string, resolution: string) {
+  const trimmedResolution = resolution.trim();
+  if (!trimmedResolution) throw new Error('Une décision doit être renseignée.');
+  const { error } = await client().from('disputes').update({
+    status: 'RESOLVED',
+    resolution: trimmedResolution,
+    resolved_at: new Date().toISOString(),
+  }).eq('id', disputeId);
+  if (error) throw new Error(error.message);
 }
 
 export async function loadAdminRequests() {
@@ -1241,7 +1408,7 @@ export async function loadAdminLocations() {
   const db = client();
   const [provinces, cities, neighborhoods] = await Promise.all([
     rows<{ id: string; country_id: string; name: string }>(db.from('provinces').select('id,country_id,name').order('name')),
-    rows<{ id: string; province_id: string; name: string }>(db.from('cities').select('id,province_id,name').order('name')),
+    rows<{ id: string; province_id: string; name: string; latitude: number | null; longitude: number | null }>(db.from('cities').select('id,province_id,name,latitude,longitude').order('name')),
     rows<{ id: string; city_id: string; name: string }>(db.from('neighborhoods').select('id,city_id,name').order('name')),
   ]);
   const countryIds = [...new Set(provinces.map((province) => province.country_id))];
@@ -1321,6 +1488,17 @@ export async function createAdminCategory(input: { name: string; description: st
 
 export async function createAdminCity(provinceId: string, name: string) {
   const { error } = await client().from('cities').insert({ province_id: provinceId, name: name.trim() });
+  if (error) throw new Error(error.message);
+}
+
+export async function updateAdminCityCoordinates(cityId: string, latitude: number, longitude: number) {
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    throw new Error('La latitude doit être comprise entre -90 et 90.');
+  }
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new Error('La longitude doit être comprise entre -180 et 180.');
+  }
+  const { error } = await client().from('cities').update({ latitude, longitude }).eq('id', cityId);
   if (error) throw new Error(error.message);
 }
 

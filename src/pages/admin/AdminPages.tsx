@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
   Users, Wrench, BadgeCheck, FileText, Flag, CreditCard, DollarSign,
-  Settings, Search, Plus, Check, X,
+  Settings, Search, Plus, Check, X, ArrowLeft,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/ClientLayout';
 import { StatCard, Table, Tabs } from '@/components/shared';
@@ -9,11 +10,13 @@ import { StatusBadge, VerificationBadge } from '@/components/shared/Badges';
 import {
   createAdminCategory, createAdminCity, createAdminNeighborhood, loadAdminAuditLogs,
   loadAdminCategorySuggestions, loadAdminDistributionStats, loadAdminJobs, loadAdminLocations, loadAdminNotifications, loadContactMessages,
-  loadAdminProviders, loadAdminQuotes, loadAdminReports, loadAdminRequests, loadAdminReviews,
+  loadAdminDisputesForUser, loadAdminProviderDetail, loadAdminProviders, loadAdminQuotes, loadAdminReports, loadAdminRequests, loadAdminReviews,
+  loadAdminUserDetail,
   loadAdminSettings, loadAdminSubscriptionPlans, loadAdminUsers, loadAdminVerifications,
   loadPayments, loadPublicCatalog, loadAdminSponsored, reviewPayment, reviewVerification,
-  reviewCategorySuggestion, saveAdminSetting, setAdminSubscriptionPlanActive, setProviderPublished,
-  setProviderVerification, setSponsoredListingActive, updateContactMessageStatus, updateReport,
+  resolveAdminDispute, reviewCategorySuggestion, saveAdminProviderDetail, saveAdminSetting, saveAdminUserDetail,
+  setAdminSubscriptionPlanActive, setProviderPublished, setProviderVerification, setSponsoredListingActive,
+  updateAdminCityCoordinates, updateContactMessageStatus, updateReport,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
 import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
@@ -45,7 +48,65 @@ export function AdminUsers() {
   const load = useCallback(() => loadAdminUsers(), []);
   const { data: users, loading, error } = useRemoteData(load);
   const filtered = (users ?? []).filter((user) => `${user.name} ${user.email}`.toLowerCase().includes(query.toLowerCase()));
-  return <div><PageHeader title="Utilisateurs" subtitle="Comptes utilisateurs chargés depuis MOSALA." /><RemoteStatus loading={loading} error={error} /><div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} className="input pl-9" placeholder="Rechercher un utilisateur" /></div><Table headers={['Nom', 'Email', 'Rôle', 'Statut', 'Inscription']} rows={filtered.map((user) => [user.name, user.email, user.role, <span key={user.id} className={user.status === 'active' ? 'badge-success' : 'badge-error'}>{user.status === 'active' ? 'Actif' : 'Suspendu'}</span>, user.joinedAt])} />{!loading && !error && !filtered.length && <p className="mt-4 text-sm text-ink-500">Aucun utilisateur trouvé.</p>}</div>;
+  return <div><PageHeader title="Utilisateurs" subtitle="Consultez et modifiez les fiches des clients et des prestataires." /><RemoteStatus loading={loading} error={error} /><div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} className="input pl-9" placeholder="Rechercher un utilisateur" /></div><Table headers={['Nom', 'Email', 'Rôle', 'Statut', 'Inscription', 'Fiche']} rows={filtered.map((user) => [user.name, user.email, user.role, <span key={user.id} className={user.status === 'active' ? 'badge-success' : 'badge-error'}>{user.status === 'active' ? 'Actif' : 'Suspendu'}</span>, user.joinedAt, <Link key={user.id} to={`/admin/users/${user.id}`} className="btn-outline px-3 py-1.5">Ouvrir la fiche</Link>])} />{!loading && !error && !filtered.length && <p className="mt-4 text-sm text-ink-500">Aucun utilisateur trouvé.</p>}</div>;
+}
+
+export function AdminUserDetail() {
+  const { id = '' } = useParams();
+  const load = useCallback(() => loadAdminUserDetail(id), [id]);
+  const { data: user, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    setSaved(false);
+    try {
+      await saveAdminUserDetail(id, {
+        first_name: String(values.get('first_name') ?? '').trim(),
+        last_name: String(values.get('last_name') ?? '').trim(),
+        phone: String(values.get('phone') ?? '').trim(),
+      });
+      setActionError(null);
+      setSaved(true);
+      refresh();
+    } catch (saveError: unknown) {
+      setActionError(messageOf(saveError));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <div>
+    <PageHeader title={user ? `Fiche de ${[user.first_name, user.last_name].filter(Boolean).join(' ') || user.email || 'l’utilisateur'}` : 'Fiche utilisateur'} subtitle="Coordonnées et historique des litiges associés." action={<Link to="/admin/users" className="btn-outline"><ArrowLeft className="h-4 w-4" />Retour aux utilisateurs</Link>} />
+    <RemoteStatus loading={loading} error={error} />
+    {user && <>
+      {actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}
+      <div className="grid gap-5 xl:grid-cols-2">
+        <form onSubmit={(event) => void submit(event)} className="card space-y-4 p-5">
+          <div><h2 className="font-semibold text-ink-700">Coordonnées du compte</h2><p className="mt-1 text-sm text-ink-500">Les modifications sont enregistrées sur le profil utilisateur.</p></div>
+          <AdminField label="Prénom" name="first_name" value={user.first_name ?? ''} required />
+          <AdminField label="Nom" name="last_name" value={user.last_name ?? ''} />
+          <AdminField label="Téléphone" name="phone" value={user.phone ?? ''} />
+          <div><span className="label">Adresse e-mail</span><p className="input flex items-center bg-ink-50">{user.email ?? 'Non renseignée'}</p></div>
+          <div className="flex flex-wrap items-center gap-3"><button disabled={saving} className="btn-primary">{saving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>{saved && <span className="text-sm text-accent-700" role="status">Fiche mise à jour.</span>}</div>
+        </form>
+        <div className="card p-5">
+          <h2 className="font-semibold text-ink-700">Compte MOSALA</h2>
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <DetailValue label="Rôle(s)" value={user.roles.join(', ') || 'USER'} />
+            <DetailValue label="Inscription" value={user.created_at.slice(0, 10)} />
+            <DetailValue label="Statut du compte" value={user.is_active ? 'Actif' : 'Inactif'} />
+            <DetailValue label="Prestataire lié" value={user.provider?.display_name ?? 'Aucun'} />
+          </dl>
+          {user.provider && <Link to={`/admin/providers/${user.provider.id}`} className="btn-outline mt-5"><Wrench className="h-4 w-4" />Ouvrir la fiche prestataire</Link>}
+        </div>
+      </div>
+      <AdminDisputesPanel userId={user.id} />
+    </>}
+    {!loading && !error && !user && <p className="card p-5 text-sm text-ink-500">Ce compte n’existe pas ou n’est pas accessible.</p>}
+  </div>;
 }
 
 export function AdminProviders() {
@@ -77,7 +138,104 @@ export function AdminProviders() {
       setActingId(null);
     }
   };
-  return <div><PageHeader title="Prestataires" subtitle="Vérifiez les profils puis publiez-les dans le catalogue public." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Prestataire', 'Métier', 'Ville', 'Vérification', 'Publication', 'Plan', 'Actions']} rows={(providers ?? []).map((provider) => [provider.display_name, provider.profession, provider.cityName, <VerificationBadge key={provider.id} status={provider.verification_status} />, provider.published ? 'Publié' : 'Non publié', provider.plan_tier, <div key={provider.id} className="flex min-w-56 flex-wrap gap-2"><button disabled={actingId === provider.id || provider.verification_status === 'VERIFIED'} onClick={() => void updateVerification(provider.id, 'VERIFIED')} className="btn-accent px-3 py-1.5">{actingId === provider.id ? 'Traitement…' : provider.verification_status === 'VERIFIED' ? 'Vérifié' : 'Vérifier'}</button>{provider.verification_status !== 'REJECTED' && <button disabled={actingId === provider.id} onClick={() => void updateVerification(provider.id, 'REJECTED')} className="btn-outline px-3 py-1.5">{provider.verification_status === 'VERIFIED' ? 'Révoquer' : 'Refuser'}</button>}<button disabled={actingId === provider.id || provider.verification_status !== 'VERIFIED'} title={provider.verification_status !== 'VERIFIED' ? 'Le profil doit être vérifié avant publication.' : undefined} onClick={() => void togglePublished(provider.id, provider.published)} className="btn-outline px-3 py-1.5">{provider.published ? 'Dépublier' : 'Publier'}</button></div>])} />{!loading && !error && !providers?.length && <p className="mt-4 text-sm text-ink-500">Aucun profil professionnel enregistré.</p>}</div>;
+  return <div><PageHeader title="Prestataires" subtitle="Consultez les profils, traitez les litiges puis vérifiez et publiez les prestataires." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Prestataire', 'Métier', 'Ville', 'Vérification', 'Publication', 'Plan', 'Actions']} rows={(providers ?? []).map((provider) => [provider.display_name, provider.profession, provider.cityName, <VerificationBadge key={provider.id} status={provider.verification_status} />, provider.published ? 'Publié' : 'Non publié', provider.plan_tier, <div key={provider.id} className="flex min-w-56 flex-wrap gap-2"><Link to={`/admin/providers/${provider.id}`} className="btn-outline px-3 py-1.5">Fiche</Link><button disabled={actingId === provider.id || provider.verification_status === 'VERIFIED'} onClick={() => void updateVerification(provider.id, 'VERIFIED')} className="btn-accent px-3 py-1.5">{actingId === provider.id ? 'Traitement…' : provider.verification_status === 'VERIFIED' ? 'Vérifié' : 'Vérifier'}</button>{provider.verification_status !== 'REJECTED' && <button disabled={actingId === provider.id} onClick={() => void updateVerification(provider.id, 'REJECTED')} className="btn-outline px-3 py-1.5">{provider.verification_status === 'VERIFIED' ? 'Révoquer' : 'Refuser'}</button>}<button disabled={actingId === provider.id || provider.verification_status !== 'VERIFIED'} title={provider.verification_status !== 'VERIFIED' ? 'Le profil doit être vérifié avant publication.' : undefined} onClick={() => void togglePublished(provider.id, provider.published)} className="btn-outline px-3 py-1.5">{provider.published ? 'Dépublier' : 'Publier'}</button></div>])} />{!loading && !error && !providers?.length && <p className="mt-4 text-sm text-ink-500">Aucun profil professionnel enregistré.</p>}</div>;
+}
+
+export function AdminProviderDetail() {
+  const { id = '' } = useParams();
+  const load = useCallback(() => loadAdminProviderDetail(id), [id]);
+  const { data: provider, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [acting, setActing] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    setSaved(false);
+    try {
+      await saveAdminProviderDetail(id, {
+        display_name: String(values.get('display_name') ?? '').trim(),
+        profession: String(values.get('profession') ?? '').trim(),
+        bio: String(values.get('bio') ?? '').trim(),
+        phone: String(values.get('provider_phone') ?? '').trim(),
+        whatsapp: String(values.get('whatsapp') ?? '').trim(),
+      });
+      setActionError(null);
+      setSaved(true);
+      refresh();
+    } catch (saveError: unknown) {
+      setActionError(messageOf(saveError));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const updateVerification = async (status: 'VERIFIED' | 'REJECTED') => {
+    setActing(true);
+    try {
+      await setProviderVerification(id, status);
+      setActionError(null);
+      refresh();
+    } catch (actionError: unknown) {
+      setActionError(messageOf(actionError));
+    } finally {
+      setActing(false);
+    }
+  };
+  const togglePublished = async () => {
+    if (!provider) return;
+    setActing(true);
+    try {
+      await setProviderPublished(id, !provider.published);
+      setActionError(null);
+      refresh();
+    } catch (actionError: unknown) {
+      setActionError(messageOf(actionError));
+    } finally {
+      setActing(false);
+    }
+  };
+  return <div>
+    <PageHeader title={provider?.display_name ?? 'Fiche prestataire'} subtitle="Coordonnées, profil professionnel et litiges associés." action={<Link to="/admin/providers" className="btn-outline"><ArrowLeft className="h-4 w-4" />Retour aux prestataires</Link>} />
+    <RemoteStatus loading={loading} error={error} />
+    {provider && <>
+      {actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}
+      <div className="grid gap-5 xl:grid-cols-2">
+        <form onSubmit={(event) => void submit(event)} className="card space-y-4 p-5">
+          <div><h2 className="font-semibold text-ink-700">Profil professionnel</h2><p className="mt-1 text-sm text-ink-500">Modifiez les informations visibles sur la plateforme.</p></div>
+          <AdminField label="Nom affiché" name="display_name" value={provider.display_name} required />
+          <AdminField label="Métier" name="profession" value={provider.profession} required />
+          <div><label className="label" htmlFor="admin-provider-bio">Présentation</label><textarea id="admin-provider-bio" name="bio" defaultValue={provider.bio ?? ''} rows={5} className="input min-h-28" /></div>
+          <AdminField label="Téléphone professionnel" name="provider_phone" value={provider.phone ?? ''} />
+          <AdminField label="WhatsApp" name="whatsapp" value={provider.whatsapp ?? ''} />
+          <div className="flex flex-wrap items-center gap-3"><button disabled={saving} className="btn-primary">{saving ? 'Enregistrement…' : 'Enregistrer les modifications'}</button>{saved && <span className="text-sm text-accent-700" role="status">Fiche mise à jour.</span>}</div>
+        </form>
+        <div className="card p-5">
+          <h2 className="font-semibold text-ink-700">État du compte professionnel</h2>
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <DetailValue label="Ville" value={provider.cityName} />
+            <DetailValue label="Type" value={provider.provider_type === 'COMPANY' ? 'Entreprise' : 'Indépendant'} />
+            <DetailValue label="Disponibilité" value={provider.availability} />
+            <DetailValue label="Expérience" value={`${provider.years_experience} an(s)`} />
+            <DetailValue label="Plan" value={provider.plan_tier} />
+            <DetailValue label="Inscription" value={provider.created_at.slice(0, 10)} />
+            <DetailValue label="Vérification" value={provider.verification_status} />
+            <DetailValue label="Publication" value={provider.published ? 'Publié' : 'Non publié'} />
+          </dl>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {provider.account && <Link to={`/admin/users/${provider.user_id}`} className="btn-outline"><Users className="h-4 w-4" />Fiche du compte</Link>}
+            <button disabled={acting || provider.verification_status === 'VERIFIED'} onClick={() => void updateVerification('VERIFIED')} className="btn-accent">{acting ? 'Traitement…' : 'Vérifier'}</button>
+            {provider.verification_status !== 'REJECTED' && <button disabled={acting} onClick={() => void updateVerification('REJECTED')} className="btn-outline">{provider.verification_status === 'VERIFIED' ? 'Révoquer la vérification' : 'Refuser'}</button>}
+            <button disabled={acting || (provider.verification_status !== 'VERIFIED' && !provider.published)} onClick={() => void togglePublished()} className="btn-outline">{provider.published ? 'Dépublier' : 'Publier'}</button>
+          </div>
+          {provider.account && <p className="mt-4 text-sm text-ink-500">{[provider.account.first_name, provider.account.last_name].filter(Boolean).join(' ') || provider.account.email} · {provider.account.email ?? 'E-mail inconnu'} · {provider.account.phone ?? 'Téléphone non renseigné'}</p>}
+        </div>
+      </div>
+      <AdminDisputesPanel userId={provider.user_id} />
+    </>}
+    {!loading && !error && !provider && <p className="card p-5 text-sm text-ink-500">Ce profil professionnel n’existe pas ou n’est pas accessible.</p>}
+  </div>;
 }
 
 export function AdminVerifications() {
@@ -144,6 +302,12 @@ export function AdminLocations() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [citySaved, setCitySaved] = useState(false);
   const [neighborhoodSaved, setNeighborhoodSaved] = useState(false);
+  const [coordinatesSaved, setCoordinatesSaved] = useState(false);
+  const [coordinateCityId, setCoordinateCityId] = useState('');
+  useEffect(() => {
+    if (!coordinateCityId && data?.cities[0]) setCoordinateCityId(data.cities[0].id);
+  }, [coordinateCityId, data?.cities]);
+  const selectedCoordinateCity = data?.cities.find((city) => city.id === coordinateCityId);
   const submitCity = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -174,7 +338,60 @@ export function AdminLocations() {
       setActionError(messageOf(error));
     }
   };
-  return <div><PageHeader title="Localités" subtitle="Villes, provinces et quartiers de la base MOSALA." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<div className="grid gap-5 lg:grid-cols-2"><form onSubmit={(event) => void submitCity(event)} className="card p-5"><h2 className="font-semibold text-ink-700">Ajouter une ville</h2><label className="label mt-4" htmlFor="location-province">Province</label><select required name="province_id" id="location-province" className="input"><option value="">Choisir une province</option>{(data?.provinces ?? []).map((province) => <option key={province.id} value={province.id}>{province.name} • {province.countryName}</option>)}</select><AdminField label="Nom de la ville" name="city_name" required /><button className="btn-primary mt-4"><Plus className="h-4 w-4" />Ajouter la ville</button>{citySaved && <p className="mt-3 text-sm text-accent-700">Ville enregistrée.</p>}<div className="mt-5"><Table headers={['Ville', 'Province']} rows={(data?.cities ?? []).map((city) => [city.name, city.provinceName])} /></div></form><form onSubmit={(event) => void submitNeighborhood(event)} className="card p-5"><h2 className="font-semibold text-ink-700">Ajouter un quartier</h2><label className="label mt-4" htmlFor="location-city">Ville</label><select required name="city_id" id="location-city" className="input"><option value="">Choisir une ville</option>{(data?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select><AdminField label="Nom du quartier" name="neighborhood_name" required /><button className="btn-primary mt-4"><Plus className="h-4 w-4" />Ajouter le quartier</button>{neighborhoodSaved && <p className="mt-3 text-sm text-accent-700">Quartier enregistré.</p>}<div className="mt-5"><Table headers={['Quartier', 'Ville']} rows={(data?.neighborhoods ?? []).map((neighborhood) => [neighborhood.name, neighborhood.cityName])} /></div></form></div></div>;
+  const submitCoordinates = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    try {
+      await updateAdminCityCoordinates(
+        String(values.get('city_id')),
+        Number(values.get('latitude')),
+        Number(values.get('longitude')),
+      );
+      setActionError(null);
+      setCoordinatesSaved(true);
+      refresh();
+    } catch (error: unknown) {
+      setCoordinatesSaved(false);
+      setActionError(messageOf(error));
+    }
+  };
+  return <div>
+    <PageHeader title="Localités" subtitle="Villes, provinces et quartiers de la base MOSALA." />
+    <RemoteStatus loading={loading} error={error} />
+    {actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}
+    <div className="grid gap-5 lg:grid-cols-2">
+      <form onSubmit={(event) => void submitCity(event)} className="card p-5">
+        <h2 className="font-semibold text-ink-700">Ajouter une ville</h2>
+        <label className="label mt-4" htmlFor="location-province">Province</label>
+        <select required name="province_id" id="location-province" className="input"><option value="">Choisir une province</option>{(data?.provinces ?? []).map((province) => <option key={province.id} value={province.id}>{province.name} • {province.countryName}</option>)}</select>
+        <AdminField label="Nom de la ville" name="city_name" required />
+        <button className="btn-primary mt-4"><Plus className="h-4 w-4" />Ajouter la ville</button>
+        {citySaved && <p className="mt-3 text-sm text-accent-700">Ville enregistrée.</p>}
+        <div className="mt-5"><Table headers={['Ville', 'Province', 'Coordonnées GPS']} rows={(data?.cities ?? []).map((city) => [city.name, city.provinceName, city.latitude !== null && city.longitude !== null ? `${city.latitude}, ${city.longitude}` : 'À renseigner'])} /></div>
+      </form>
+      <form onSubmit={(event) => void submitNeighborhood(event)} className="card p-5">
+        <h2 className="font-semibold text-ink-700">Ajouter un quartier</h2>
+        <label className="label mt-4" htmlFor="location-city">Ville</label>
+        <select required name="city_id" id="location-city" className="input"><option value="">Choisir une ville</option>{(data?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select>
+        <AdminField label="Nom du quartier" name="neighborhood_name" required />
+        <button className="btn-primary mt-4"><Plus className="h-4 w-4" />Ajouter le quartier</button>
+        {neighborhoodSaved && <p className="mt-3 text-sm text-accent-700">Quartier enregistré.</p>}
+        <div className="mt-5"><Table headers={['Quartier', 'Ville']} rows={(data?.neighborhoods ?? []).map((neighborhood) => [neighborhood.name, neighborhood.cityName])} /></div>
+      </form>
+      <form onSubmit={(event) => void submitCoordinates(event)} className="card p-5 lg:col-span-2">
+        <h2 className="font-semibold text-ink-700">Coordonnées des villes</h2>
+        <p className="mt-1 text-sm text-ink-500">Renseignez le centre approximatif de chaque ville pour la détection depuis la position du client.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div><label className="label" htmlFor="geo-city">Ville</label><select required name="city_id" id="geo-city" value={coordinateCityId} onChange={(event) => { setCoordinateCityId(event.target.value); setCoordinatesSaved(false); }} className="input"><option value="">Choisir une ville</option>{(data?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name} · {city.provinceName}</option>)}</select></div>
+          <div><label className="label" htmlFor="geo-latitude">Latitude</label><input key={`geo-lat-${coordinateCityId}`} required name="latitude" id="geo-latitude" type="number" min="-90" max="90" step="any" defaultValue={selectedCoordinateCity?.latitude ?? ''} className="input" /></div>
+          <div><label className="label" htmlFor="geo-longitude">Longitude</label><input key={`geo-lon-${coordinateCityId}`} required name="longitude" id="geo-longitude" type="number" min="-180" max="180" step="any" defaultValue={selectedCoordinateCity?.longitude ?? ''} className="input" /></div>
+        </div>
+        <button className="btn-primary mt-4">Enregistrer les coordonnées</button>
+        {coordinatesSaved && <p className="mt-3 text-sm text-accent-700" role="status">Coordonnées enregistrées.</p>}
+      </form>
+    </div>
+  </div>;
 }
 
 export function AdminRequests() {
@@ -337,6 +554,58 @@ export function AdminAudit() {
 
 function AdminTablePage({ title, subtitle, headers, rows, loading, error }: { title: string; subtitle: string; headers: string[]; rows: ReactNode[][]; loading: boolean; error: string | null }) {
   return <div><PageHeader title={title} subtitle={subtitle} /><RemoteStatus loading={loading} error={error} /><Table headers={headers} rows={rows} />{!loading && !error && rows.length === 0 && <p className="mt-4 text-sm text-ink-500">Aucune donnée à afficher.</p>}</div>;
+}
+
+function AdminDisputesPanel({ userId }: { userId: string }) {
+  const load = useCallback(() => loadAdminDisputesForUser(userId), [userId]);
+  const { data: disputes, loading, error, refresh } = useRemoteData(load);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
+  const resolve = async (event: FormEvent<HTMLFormElement>, disputeId: string) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setActingId(disputeId);
+    try {
+      await resolveAdminDispute(disputeId, String(values.get('resolution') ?? ''));
+      setActionError(null);
+      refresh();
+    } catch (resolveError: unknown) {
+      setActionError(messageOf(resolveError));
+    } finally {
+      setActingId(null);
+    }
+  };
+  return <section className="mt-6">
+    <h2 className="mb-3 font-display text-xl font-bold text-ink-700">Litiges associés</h2>
+    <RemoteStatus loading={loading} error={error} />
+    {actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}
+    <div className="space-y-4">
+      {(disputes ?? []).map((dispute) => (
+        <article key={dispute.id} className="card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold text-ink-700">{dispute.jobReference} · {dispute.requestTitle}</p>
+              <p className="mt-1 text-xs text-ink-500">Ouvert le {dispute.created_at.slice(0, 10)} · Prestation : {dispute.jobStatus}</p>
+            </div>
+            <StatusBadge status={dispute.status} />
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-sm text-ink-600">{dispute.reason}</p>
+          {dispute.resolution && <p className="mt-3 rounded-lg bg-accent-50 p-3 text-sm text-accent-800"><strong>Décision :</strong> {dispute.resolution}</p>}
+          {dispute.status !== 'RESOLVED' && dispute.status !== 'DISMISSED' && (
+            <form onSubmit={(event) => void resolve(event, dispute.id)} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1"><label className="label" htmlFor={`resolution-${dispute.id}`}>Décision administrative</label><textarea id={`resolution-${dispute.id}`} name="resolution" required minLength={5} rows={2} className="input" placeholder="Indiquez la décision et les suites données au litige." /></div>
+              <button disabled={actingId === dispute.id} className="btn-primary shrink-0">{actingId === dispute.id ? 'Enregistrement…' : 'Résoudre le litige'}</button>
+            </form>
+          )}
+        </article>
+      ))}
+    </div>
+    {!loading && !error && !disputes?.length && <p className="card p-5 text-sm text-ink-500">Aucun litige associé à ce compte.</p>}
+  </section>;
+}
+
+function DetailValue({ label, value }: { label: string; value: string }) {
+  return <div><dt className="text-xs font-medium uppercase tracking-wide text-ink-400">{label}</dt><dd className="mt-1 font-medium text-ink-700">{value}</dd></div>;
 }
 
 function QueueItem({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: number }) {

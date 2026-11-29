@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, Bell, User, ChevronDown, LayoutDashboard, Wrench, LogOut, Settings } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
+import { AdminAccessLink } from '@/components/auth/AdminAccessLink';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
 
@@ -80,6 +81,7 @@ export function Header() {
         <div className="hidden lg:flex items-center gap-2">
           {user ? (
             <>
+              <AdminAccessLink />
               <Link to="/client/notifications" className="btn-ghost relative p-2.5" aria-label="Notifications">
                 <Bell className="h-5 w-5" />
               </Link>
@@ -147,6 +149,7 @@ export function Header() {
             <div className="mt-2 flex flex-col gap-2">
               {user ? (
                 <>
+                  <AdminAccessLink className="w-full justify-center" />
                   <MenuItem to="/client" icon={LayoutDashboard} label="Espace client" />
                   <MenuItem to="/provider" icon={Wrench} label="Espace prestataire" />
                   <button onClick={handleSignOut} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ink-600 hover:bg-ink-50">

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { SignOutButton } from '@/components/auth/SignOutButton';
+import { AdminAccessLink } from '@/components/auth/AdminAccessLink';
 import { cn } from '@/lib/utils';
 
 const nav = [
@@ -33,6 +34,7 @@ export function ProviderLayout() {
       <div className="section flex h-16 items-center justify-between gap-4 bg-white border-b border-ink-100 sticky top-0 z-40">
         <Link to="/" className="flex items-center"><Logo /></Link>
         <div className="flex items-center gap-2">
+          <AdminAccessLink className="hidden sm:inline-flex" />
           <Link to="/client" className="hidden sm:inline-flex btn-outline">
             <User className="h-4 w-4" /> Espace client
           </Link>
@@ -77,6 +79,7 @@ export function ProviderLayout() {
               ))}
             </nav>
             <div className="mt-4 border-t border-ink-100 pt-4 flex flex-col gap-1">
+              <AdminAccessLink className="w-full justify-center" />
               <Link to="/" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-600 hover:bg-ink-50">
                 <Home className="h-4.5 w-4.5" /> Retour au site
               </Link>

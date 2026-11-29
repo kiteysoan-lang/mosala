@@ -26,7 +26,7 @@ import {
   ProviderReviews, ProviderMessages, ProviderSubscription, ProviderStats, ProviderSettings,
 } from '@/pages/provider/ProviderPages';
 import {
-  AdminDashboard, AdminUsers, AdminProviders, AdminVerifications, AdminCategories,
+  AdminDashboard, AdminUsers, AdminUserDetail, AdminProviders, AdminProviderDetail, AdminVerifications, AdminCategories,
   AdminLocations, AdminRequests, AdminDistribution, AdminQuotes, AdminJobs,
   AdminReviews, AdminReports, AdminNotifications, AdminContactMessages, AdminSubscriptions,
   AdminPayments, AdminSponsored, AdminSettings, AdminAudit,
@@ -102,7 +102,9 @@ function App() {
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="users" element={<AdminUsers />} />
+          <Route path="users/:id" element={<AdminUserDetail />} />
           <Route path="providers" element={<AdminProviders />} />
+          <Route path="providers/:id" element={<AdminProviderDetail />} />
           <Route path="verifications" element={<AdminVerifications />} />
           <Route path="categories" element={<AdminCategories />} />
           <Route path="locations" element={<AdminLocations />} />

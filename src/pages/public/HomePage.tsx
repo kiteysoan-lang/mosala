@@ -2,12 +2,13 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import {
   Search, MapPin, ArrowRight, ShieldCheck, Users, FileCheck, Star,
-  Wrench, Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush,
+  Wrench, Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush, LocateFixed,
   Camera, GraduationCap, PartyPopper, Briefcase, BadgeCheck, Clock, MessageSquare, CheckCircle2, Handshake, PartyPopper as Party
 } from 'lucide-react';
 import { ProfessionalCard } from '@/components/professionals/ProfessionalCard';
 import { usePublicCatalog } from '@/lib/usePublicCatalog';
 import { RemoteStatus } from '@/lib/useRemoteData';
+import { approximateCoordinates, locateDevice } from '@/lib/geolocation';
 
 const iconMap: Record<string, typeof Wrench> = {
   Building2, Zap, Droplets, Laptop, Sparkles, Truck, Brush, Camera, GraduationCap, PartyPopper, Wrench, Briefcase,
@@ -16,19 +17,43 @@ const iconMap: Record<string, typeof Wrench> = {
 export function HomePage() {
   const navigate = useNavigate();
   const [service, setService] = useState('');
-  const [city, setCity] = useState('Matadi');
+  const [cityId, setCityId] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
+  const [locationError, setLocationError] = useState<string | null>(null);
   const { data: catalog, loading, error } = usePublicCatalog();
   const categories = catalog?.categories ?? [];
+  const services = catalog?.services ?? [];
+  const cities = catalog?.cities ?? [];
   const professionals = catalog?.professionals ?? [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
-    if (service) params.set('q', service);
-    if (city) params.set('ville', city);
+    const selectedService = services.find((item) => item.id === service);
+    if (selectedService) {
+      params.set('service', selectedService.id);
+      params.set('q', selectedService.name);
+    }
+    if (cityId) params.set('ville', cityId);
     if (neighborhood) params.set('quartier', neighborhood);
     navigate(`/recherche?${params.toString()}`);
+  };
+
+  const handleNearbySearch = async () => {
+    setLocationError(null);
+    try {
+      const coordinates = approximateCoordinates(await locateDevice());
+      const params = new URLSearchParams();
+      const selectedService = services.find((item) => item.id === service);
+      if (selectedService) {
+        params.set('service', selectedService.id);
+        params.set('q', selectedService.name);
+      }
+      if (neighborhood) params.set('quartier', neighborhood);
+      navigate(`/recherche?${params.toString()}`, { state: { nearbyCoordinates: coordinates } });
+    } catch (error: unknown) {
+      setLocationError(error instanceof Error ? error.message : 'Impossible de récupérer votre position.');
+    }
   };
 
   const recommended = professionals.filter((p) => p.verification === 'VERIFIED').slice(0, 4);
@@ -61,24 +86,37 @@ export function HomePage() {
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[1.2fr_.8fr_.9fr_auto] lg:items-center">
                 <div className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
                   <Search className="h-5 w-5 shrink-0 text-primary-600" />
-                  <input
+                  <select
                     value={service}
                     onChange={(e) => setService(e.target.value)}
-                    placeholder="Service recherché"
-                    aria-label="Service recherché"
+                    aria-label="Choisir un service"
                     className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-700 shadow-none placeholder:text-ink-400 focus:ring-0"
-                  />
+                  >
+                    <option value="">Tous les services</option>
+                    {categories.map((category) => {
+                      const categoryServices = services.filter((item) => item.categoryId === category.id);
+                      return categoryServices.length ? (
+                        <optgroup key={category.id} label={category.name}>
+                          {categoryServices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </optgroup>
+                      ) : null;
+                    })}
+                  </select>
                 </div>
                 <div className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
                   <MapPin className="h-5 w-5 shrink-0 text-primary-600" />
-                  <input
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ville (obligatoire)"
-                    aria-label="Ville (obligatoire)"
+                  <select
+                    value={cityId}
+                    onChange={(e) => setCityId(e.target.value)}
+                    aria-label="Choisir une ville"
                     className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-700 shadow-none placeholder:text-ink-400 focus:ring-0"
-                    required
-                  />
+                  >
+                    <option value="">Toutes les villes</option>
+                    {cities.map((item) => <option key={item.id} value={item.id}>{item.name}{item.province ? ` · ${item.province}` : ''}</option>)}
+                  </select>
+                  <button type="button" onClick={() => void handleNearbySearch()} className="rounded-lg p-2 text-primary-600 hover:bg-primary-50" aria-label="Rechercher autour de moi" title="Rechercher autour de moi">
+                    <LocateFixed className="h-5 w-5" />
+                  </button>
                 </div>
                 <div className="flex h-14 min-w-0 items-center rounded-2xl bg-ink-50 px-4 transition-colors focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-200">
                   <input
@@ -94,6 +132,7 @@ export function HomePage() {
                 </button>
               </div>
             </form>
+            {locationError && <p className="mx-auto mt-2 max-w-3xl text-left text-sm text-red-100" role="alert">{locationError}</p>}
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-primary-100">
               <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4" /> Prestataires vérifiés</span>
