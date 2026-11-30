@@ -45,3 +45,43 @@ alter table public.sponsored_listings
   add column if not exists image_url text,
   add column if not exists destination_url text,
   add column if not exists advertiser_name text;
+
+alter table public.professional_profiles
+  add column if not exists photo_url text;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('mosala-provider-photos', 'mosala-provider-photos', true, 240000, array['image/webp']),
+  ('mosala-sponsored-banners', 'mosala-sponsored-banners', true, 240000, array['image/webp'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "public read provider photos" on storage.objects;
+create policy "public read provider photos"
+  on storage.objects for select
+  using (bucket_id = 'mosala-provider-photos');
+
+drop policy if exists "public read sponsored banners" on storage.objects;
+create policy "public read sponsored banners"
+  on storage.objects for select
+  using (bucket_id = 'mosala-sponsored-banners');
+
+drop policy if exists "providers manage own photos" on storage.objects;
+create policy "providers manage own photos"
+  on storage.objects for all
+  using (
+    bucket_id = 'mosala-provider-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'mosala-provider-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "admins manage sponsored banners" on storage.objects;
+create policy "admins manage sponsored banners"
+  on storage.objects for all
+  using (bucket_id = 'mosala-sponsored-banners' and public.is_admin())
+  with check (bucket_id = 'mosala-sponsored-banners' and public.is_admin());

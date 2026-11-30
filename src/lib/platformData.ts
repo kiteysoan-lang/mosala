@@ -66,6 +66,7 @@ interface ProviderRow {
   rating: number;
   reviews_count: number;
   created_at: string;
+  photo_url: string | null;
 }
 interface ProviderCategoryRow { professional_profile_id: string; category_id: string }
 interface ProviderServiceRow { professional_profile_id: string; service_id: string }
@@ -121,7 +122,7 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
     rows<ProvinceRow>(db.from('provinces').select('id,country_id,name').order('name')),
     rows<CityRow>(db.from('cities').select('id,province_id,name').order('name')),
     rows<NeighborhoodRow>(db.from('neighborhoods').select('id,city_id,name').order('name')),
-    rows<ProviderRow>(db.from('professional_profiles').select('id,slug,display_name,profession,bio,provider_type,city_id,neighborhood_id,availability,verification_status,plan_tier,years_experience,starting_price,starting_currency,phone,whatsapp,profile_views,rating,reviews_count,created_at').eq('published', true).order('rating', { ascending: false })),
+    rows<ProviderRow>(db.from('professional_profiles').select('id,slug,display_name,profession,bio,provider_type,city_id,neighborhood_id,availability,verification_status,plan_tier,years_experience,starting_price,starting_currency,phone,whatsapp,profile_views,rating,reviews_count,created_at,photo_url').eq('published', true).order('rating', { ascending: false })),
     rows<PlanRow>(db.from('subscription_plans').select('id,tier,name,price,currency,billing_period,features').eq('is_active', true).order('price')),
   ]);
 
@@ -178,6 +179,7 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
       id: provider.id,
       slug: provider.slug,
       displayName: provider.display_name,
+      photo: provider.photo_url ?? undefined,
       profession: provider.profession,
       bio: provider.bio ?? '',
       categoryIds,
@@ -731,6 +733,7 @@ export async function saveProviderProfile(userId: string, profile: {
   availability: ProfessionalProfile['availability'];
   phone: string | null;
   whatsapp: string | null;
+  photo_url: string | null;
 }) {
   const db = client();
   const { data: existing, error: existingError } = await db.from('professional_profiles').select('id').eq('user_id', userId).maybeSingle();

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Link, useParams } from 'react-router-dom';
 import {
   Users, Wrench, BadgeCheck, FileText, Flag, CreditCard, DollarSign,
-  Settings, Search, Plus, Check, X, ArrowLeft,
+  Settings, Search, Plus, Check, X, ArrowLeft, Upload,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/ClientLayout';
 import { StatCard, Table, Tabs } from '@/components/shared';
@@ -19,6 +19,7 @@ import {
   updateAdminCityCoordinates, updateContactMessageStatus, updateReport,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
+import { uploadCompressedImage } from '@/lib/imageUpload';
 import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
 
 function messageOf(error: unknown) {
@@ -506,6 +507,8 @@ export function AdminSponsored() {
   const { data, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [bannerUploading, setBannerUploading] = useState(false);
   const toggle = async (id: string, active: boolean) => {
     try {
       await setSponsoredListingActive(id, !active);
@@ -513,6 +516,19 @@ export function AdminSponsored() {
       refresh();
     } catch (error: unknown) {
       setActionError(messageOf(error));
+    }
+  };
+  const uploadBanner = async (file: File | undefined) => {
+    if (!file) return;
+    setBannerUploading(true);
+    setActionError(null);
+    try {
+      const url = await uploadCompressedImage('mosala-sponsored-banners', 'ads', file, 1800);
+      setBannerUrl(url);
+    } catch (uploadError: unknown) {
+      setActionError(messageOf(uploadError));
+    } finally {
+      setBannerUploading(false);
     }
   };
   const createListing = async (event: FormEvent<HTMLFormElement>) => {
@@ -524,7 +540,7 @@ export function AdminSponsored() {
         professional_profile_id: String(values.get('provider_id')),
         advertiser_name: String(values.get('advertiser_name') ?? ''),
         title: String(values.get('title') ?? ''),
-        image_url: String(values.get('image_url') ?? ''),
+        image_url: bannerUrl,
         destination_url: String(values.get('destination_url') ?? ''),
         starts_at: new Date(`${String(values.get('starts_at'))}T00:00:00Z`).toISOString(),
         ends_at: new Date(`${String(values.get('ends_at'))}T23:59:59Z`).toISOString(),
@@ -532,13 +548,14 @@ export function AdminSponsored() {
       setActionError(null);
       setSaved(true);
       form.reset();
+      setBannerUrl('');
       refresh();
     } catch (createError: unknown) {
       setSaved(false);
       setActionError(messageOf(createError));
     }
   };
-  return <div><PageHeader title="Annonces sponsorisées" subtitle="Gérez les bannières publicitaires affichées sur la page d'accueil." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<form onSubmit={(event) => void createListing(event)} className="card mb-6 grid gap-3 p-5 lg:grid-cols-3"><div><label className="label" htmlFor="ad-provider">Prestataire</label><select id="ad-provider" name="provider_id" required className="input"><option value="">Choisir…</option>{(data?.providers ?? []).map((provider) => <option key={provider.id} value={provider.id}>{provider.display_name}</option>)}</select></div><AdminField label="Annonceur" name="advertiser_name" /><AdminField label="Titre de l’annonce" name="title" required /><AdminField label="Image (URL)" name="image_url" /><AdminField label="Lien (URL)" name="destination_url" /><div className="grid grid-cols-2 gap-3"><AdminField label="Début" name="starts_at" type="date" required /><AdminField label="Fin" name="ends_at" type="date" required /></div><div className="lg:col-span-3 flex items-center gap-3"><button className="btn-primary"><Plus className="h-4 w-4" />Ajouter l’annonce</button>{saved && <span className="text-sm text-accent-700" role="status">Annonce enregistrée.</span>}</div></form><Table headers={['Annonce', 'Prestataire', 'Plan', 'Position', 'Début', 'Fin', 'Statut', 'Action']} rows={(data?.listings ?? []).map((listing) => [listing.title ?? 'Annonce sponsorisée', listing.provider, listing.plan, listing.placement, listing.starts_at.slice(0, 10), listing.ends_at.slice(0, 10), listing.is_active ? 'Actif' : 'Inactif', <button key={listing.id} onClick={() => void toggle(listing.id, listing.is_active)} className="btn-outline px-3 py-1.5">{listing.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
+  return <div><PageHeader title="Annonces sponsorisées" subtitle="Gérez les bannières publicitaires affichées sur la page d'accueil." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<form onSubmit={(event) => void createListing(event)} className="card mb-6 grid gap-3 p-5 lg:grid-cols-3"><div><label className="label" htmlFor="ad-provider">Prestataire</label><select id="ad-provider" name="provider_id" required className="input"><option value="">Choisir…</option>{(data?.providers ?? []).map((provider) => <option key={provider.id} value={provider.id}>{provider.display_name}</option>)}</select></div><AdminField label="Annonceur" name="advertiser_name" /><AdminField label="Titre de l’annonce" name="title" required /><div><label className="label" htmlFor="sponsored-banner">Bannière publicitaire</label>{bannerUrl && <img src={bannerUrl} alt="Aperçu de la bannière" className="mb-2 h-28 w-full rounded-xl object-cover" />}<label className="btn-outline w-full cursor-pointer justify-center"><Upload className="h-4 w-4" />{bannerUploading ? 'Compression…' : 'Uploader la bannière'}<input id="sponsored-banner" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={bannerUploading} onChange={(event) => void uploadBanner(event.target.files?.[0])} /></label><p className="mt-1 text-xs text-ink-400">JPEG, PNG ou WebP · compression automatique sous 240 Ko</p></div><AdminField label="Lien (URL)" name="destination_url" /><div className="grid grid-cols-2 gap-3"><AdminField label="Début" name="starts_at" type="date" required /><AdminField label="Fin" name="ends_at" type="date" required /></div><div className="lg:col-span-3 flex items-center gap-3"><button disabled={!bannerUrl || bannerUploading} className="btn-primary"><Plus className="h-4 w-4" />Ajouter l’annonce</button>{saved && <span className="text-sm text-accent-700" role="status">Annonce enregistrée.</span>}</div></form><Table headers={['Annonce', 'Prestataire', 'Plan', 'Position', 'Début', 'Fin', 'Statut', 'Action']} rows={(data?.listings ?? []).map((listing) => [listing.title ?? 'Annonce sponsorisée', listing.provider, listing.plan, listing.placement, listing.starts_at.slice(0, 10), listing.ends_at.slice(0, 10), listing.is_active ? 'Actif' : 'Inactif', <button key={listing.id} onClick={() => void toggle(listing.id, listing.is_active)} className="btn-outline px-3 py-1.5">{listing.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
 }
 
 export function AdminSettings() {

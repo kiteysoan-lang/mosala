@@ -21,6 +21,7 @@ import {
 } from '@/lib/platformData';
 import { approximateCoordinates, locateDevice } from '@/lib/geolocation';
 import { formatPrice } from '@/lib/utils';
+import { uploadCompressedImage } from '@/lib/imageUpload';
 import type { Currency, ProfessionalProfile } from '@/types';
 import type { ReactNode } from 'react';
 
@@ -79,11 +80,14 @@ export function ProviderProfile() {
   const [locationSaving, setLocationSaving] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locationUpdated, setLocationUpdated] = useState<boolean | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const displayName = profile?.display_name || [user?.user_metadata.first_name, user?.user_metadata.last_name].filter(Boolean).join(' ');
   const locationSharingEnabled = locationUpdated ?? profile?.location_sharing_enabled ?? false;
   useEffect(() => {
     setCityId(profile?.city_id ?? '');
     setNeighborhoodId(profile?.neighborhood_id ?? '');
+    setPhotoUrl(profile?.photo_url ?? null);
     const savedCategory = catalog?.categories.find((category) =>
       category.id === profile?.primary_category_id
       || category.name.toLocaleLowerCase() === profile?.profession?.toLocaleLowerCase()
@@ -117,6 +121,7 @@ export function ProviderProfile() {
         availability: profile?.availability ?? 'AVAILABLE',
         phone: String(formData.get('phone')) || null,
         whatsapp: String(formData.get('whatsapp')) || null,
+        photo_url: photoUrl,
       });
       setSaved(true);
       refresh();
@@ -164,7 +169,20 @@ export function ProviderProfile() {
       setLocationSaving(false);
     }
   };
-  return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-500 text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}</div></div>
+  const uploadPhoto = async (file: File | undefined) => {
+    if (!user || !file) return;
+    setPhotoUploading(true);
+    setSaveError(null);
+    try {
+      const url = await uploadCompressedImage('mosala-provider-photos', user.id, file, 1200);
+      setPhotoUrl(url);
+    } catch (uploadError: unknown) {
+      setSaveError(messageOf(uploadError));
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+  return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-primary-500">{photoUrl ? <img src={photoUrl} alt={displayName || 'Photo du prestataire'} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div>}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}<label className="btn-outline mt-3 inline-flex cursor-pointer px-3 py-2"><Upload className="h-4 w-4" />{photoUploading ? 'Compression…' : 'Changer la photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={photoUploading} onChange={(event) => void uploadPhoto(event.target.files?.[0])} /></label><p className="mt-1 text-xs text-ink-400">JPEG, PNG ou WebP · compression automatique sous 240 Ko</p></div></div>
       <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><div><label className="label" htmlFor="provider-category">Métier / catégorie</label><select id="provider-category" name="primary_category_id" value={primaryCategoryId} onChange={(event) => setPrimaryCategoryId(event.target.value)} required className="input"><option value="">Choisir un métier</option>{(catalog?.categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" onClick={() => { setShowCategoryProposal((shown) => !shown); setProposalError(null); setProposalSent(false); }} className="mt-2 text-left text-sm font-medium text-primary-600 hover:underline">Mon métier n’est pas dans la liste ?</button>{showCategoryProposal && <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-4"><label className="label" htmlFor="category-proposal">Métier à proposer</label><input id="category-proposal" value={categoryProposal} onChange={(event) => setCategoryProposal(event.target.value)} maxLength={100} className="input" placeholder="Ex. Réparateur de panneaux solaires" /><label className="label mt-3" htmlFor="category-description">Précision (facultative)</label><textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} className="input min-h-[80px]" placeholder="Décrivez brièvement cette activité" /><button type="button" onClick={() => void proposeCategory()} disabled={submittingProposal || categoryProposal.trim().length < 2} className="btn-outline mt-3">{submittingProposal ? 'Envoi…' : 'Envoyer à l’administration'}</button>{proposalError && <p className="mt-2 text-sm text-error" role="alert">{proposalError}</p>}</div>}{proposalSent && <p className="mt-2 text-sm text-accent-700" role="status">Proposition envoyée. L’administration la vérifiera avant de l’ajouter au catalogue.</p>}</div><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
       <div className="mt-4"><label className="label" htmlFor="provider-bio">Présentation</label><textarea id="provider-bio" name="bio" className="input min-h-[120px]" defaultValue={profile?.bio ?? ''} /></div>
       {saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Profil enregistré. Sa publication nécessite une validation administrateur.</p>}
@@ -499,6 +517,7 @@ export function ProviderSettings() {
         years_experience: profile.years_experience,
         availability: String(form.get('availability')) as ProfessionalProfile['availability'],
         phone: profile.phone, whatsapp: profile.whatsapp,
+        photo_url: profile.photo_url ?? null,
       });
       setSaved(true);
       setSaveError(null);
