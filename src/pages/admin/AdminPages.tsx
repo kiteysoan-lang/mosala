@@ -38,9 +38,35 @@ export function AdminDashboard() {
   const month = new Date().toISOString().slice(0, 7);
   const requestsThisMonth = data?.requests.filter((request) => request.createdAt.startsWith(month)).length ?? 0;
   const pendingPayments = data?.payments.filter((payment) => payment.status === 'PENDING').length ?? 0;
-  return <div><PageHeader title="Tableau de bord" subtitle="Vue générale de la plateforme MOSALA." /><RemoteStatus loading={loading} error={error} />
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Utilisateurs" value={data?.users.length ?? 0} icon={Users} /><StatCard label="Prestataires" value={data?.providers.length ?? 0} icon={Wrench} color="accent" /><StatCard label="Demandes ce mois" value={requestsThisMonth} icon={FileText} color="warning" /><StatCard label="Paiements à valider" value={pendingPayments} icon={DollarSign} color="error" /></div>
-    <div className="mt-6 grid gap-6 xl:grid-cols-3"><div className="xl:col-span-2 card p-5"><h2 className="font-semibold text-ink-700">Activité récente</h2><div className="mt-4"><Table headers={['Acteur', 'Action', 'Cible', 'Date']} rows={(data?.audit ?? []).slice(0, 6).map((entry) => [entry.actor, entry.action, entry.target, entry.created_at.slice(0, 16).replace('T', ' ')])} /></div>{!loading && !error && !data?.audit.length && <p className="mt-4 text-sm text-ink-500">Aucune activité enregistrée.</p>}</div><div className="card p-5"><h2 className="font-semibold text-ink-700">À traiter</h2><div className="mt-4 space-y-3"><QueueItem icon={BadgeCheck} label="Vérifications" value={data?.verifications.filter((item) => item.status === 'PENDING').length ?? 0} /><QueueItem icon={Flag} label="Signalements ouverts" value={data?.reports.filter((item) => ['OPEN', 'IN_REVIEW'].includes(item.status)).length ?? 0} /><QueueItem icon={CreditCard} label="Paiements" value={pendingPayments} /><QueueItem icon={FileText} label="Demandes contestées" value={data?.requests.filter((item) => item.status === 'DISPUTED').length ?? 0} /></div></div></div>
+  return <div className="space-y-7">
+    <div>
+      <PageHeader title="Tableau de bord" subtitle="Vue générale de la plateforme MOSALA." />
+      <RemoteStatus loading={loading} error={error} />
+    </div>
+    <div className="grid gap-5 sm:grid-cols-2 2xl:grid-cols-4">
+      <StatCard label="Utilisateurs" value={data?.users.length ?? 0} icon={Users} />
+      <StatCard label="Prestataires" value={data?.providers.length ?? 0} icon={Wrench} color="accent" />
+      <StatCard label="Demandes ce mois" value={requestsThisMonth} icon={FileText} color="warning" />
+      <StatCard label="Paiements à valider" value={pendingPayments} icon={DollarSign} color="error" />
+    </div>
+    <div className="grid gap-6 2xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+      <div className="card min-w-0 p-6">
+        <h2 className="font-semibold text-ink-700">Activité récente</h2>
+        <div className="mt-5">
+          <Table headers={['Acteur', 'Action', 'Cible', 'Date']} rows={(data?.audit ?? []).slice(0, 6).map((entry) => [entry.actor, entry.action, entry.target, entry.created_at.slice(0, 16).replace('T', ' ')])} />
+        </div>
+        {!loading && !error && !data?.audit.length && <p className="mt-4 text-sm text-ink-500">Aucune activité enregistrée.</p>}
+      </div>
+      <div className="card p-6">
+        <h2 className="font-semibold text-ink-700">À traiter</h2>
+        <div className="mt-5 space-y-4">
+          <QueueItem icon={BadgeCheck} label="Vérifications" value={data?.verifications.filter((item) => item.status === 'PENDING').length ?? 0} />
+          <QueueItem icon={Flag} label="Signalements ouverts" value={data?.reports.filter((item) => ['OPEN', 'IN_REVIEW'].includes(item.status)).length ?? 0} />
+          <QueueItem icon={CreditCard} label="Paiements" value={pendingPayments} />
+          <QueueItem icon={FileText} label="Demandes contestées" value={data?.requests.filter((item) => item.status === 'DISPUTED').length ?? 0} />
+        </div>
+      </div>
+    </div>
   </div>;
 }
 

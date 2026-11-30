@@ -48,7 +48,7 @@ export function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-ink-50">
-      <div className="section flex h-16 items-center justify-between gap-4 bg-primary-500 border-b border-primary-600 sticky top-0 z-40">
+      <div className="w-full px-4 sm:px-6 lg:px-8 flex h-16 items-center justify-between gap-4 bg-primary-500 border-b border-primary-600 sticky top-0 z-40">
         <Link to="/admin" className="flex items-center gap-2">
           <Logo theme="dark" />
           <span className="hidden sm:inline-flex badge bg-primary-600 text-primary-100">
@@ -69,7 +69,7 @@ export function AdminLayout() {
         </div>
       </div>
 
-      <div className="section py-6 flex gap-6">
+      <div className="w-full px-4 py-6 sm:px-6 lg:px-8 flex gap-6">
         <aside className={cn(
           'lg:w-64 shrink-0 lg:block',
           open ? 'block fixed inset-0 z-50 bg-black/40 lg:bg-transparent lg:static' : 'hidden lg:block'
