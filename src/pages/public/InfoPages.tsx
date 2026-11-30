@@ -273,12 +273,16 @@ export function SubscriptionPlansPage() {
               {plan.popular && (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 badge-accent">Le plus populaire</span>
               )}
+              <span className="text-xs font-semibold uppercase tracking-wide text-primary-600">
+                {plan.audience === 'COMPANY' ? 'Entreprise' : 'Prestataire individuel'}
+              </span>
               <h3 className="font-display text-lg font-bold text-ink-700">{plan.tier}</h3>
               <div className="mt-2">
                 <span className="font-display text-3xl font-bold text-ink-700">{plan.price === 0 ? 'Gratuit' : formatPrice(plan.price, plan.currency as 'USD')}</span>
                 {plan.price > 0 && <span className="text-sm text-ink-400">/{plan.period}</span>}
               </div>
               <ul className="mt-5 space-y-2.5 flex-1">
+                {plan.audience === 'COMPANY' && <li className="flex items-start gap-2 text-sm font-medium text-accent-700"><CheckCircle2 className="h-4 w-4 shrink-0" />1 mois d’essai gratuit</li>}
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-ink-600">
                     <CheckCircle2 className="h-4 w-4 text-accent-500 shrink-0 mt-0.5" /> {f}

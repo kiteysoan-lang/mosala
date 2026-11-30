@@ -155,11 +155,16 @@ export function SearchPage() {
     }
     if (city && !nearbyCoordinates) {
       if (selectedCity) {
-        list = list.filter((professional) => professional.cityId === selectedCity.id);
+        list = list.filter((professional) =>
+          professional.cityId === selectedCity.id || professional.serviceAreas.includes(selectedCity.name)
+        );
       } else {
         const cityMatches = cities.filter((item) => item.name.toLowerCase().includes(city.toLowerCase()));
+        const cityNames = new Set(cityMatches.map((item) => item.name));
         const cityIds = new Set(cityMatches.map((item) => item.id));
-        list = list.filter((professional) => cityIds.has(professional.cityId));
+        list = list.filter((professional) =>
+          cityIds.has(professional.cityId) || professional.serviceAreas.some((area) => cityNames.has(area))
+        );
       }
     }
     if (neighborhood) {

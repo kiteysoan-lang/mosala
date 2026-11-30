@@ -14,7 +14,7 @@ import { RemoteStatus, useRemoteData } from '@/lib/useRemoteData';
 import {
   addPortfolioItem, confirmJob, createOrUpdateQuote, deletePortfolioItem,
   loadProviderPortfolio, loadProviderProfile, loadProviderQuotes, loadProviderRequests,
-  loadProviderLocationSharing, loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
+  loadProviderLocationSharing, loadProviderServiceCities, loadProviderServices, loadProviderSubscription, loadReviewsForProvider,
   loadUserJobs, loadClientConversations, replyToReview, requestSubscription,
   saveProviderProfile, saveProviderRates, saveProviderServices, setProviderLocationSharing, sendMessage, startConversation,
   submitCategorySuggestion,
@@ -58,14 +58,21 @@ export function ProviderProfile() {
   const { data: catalog } = usePublicCatalog();
   const load = useCallback(async () => {
     if (!user) return null;
-    const [provider, locationSharingEnabled] = await Promise.all([
+    const [provider, locationSharingEnabled, serviceCityIds] = await Promise.all([
       loadProviderProfile(user.id),
       loadProviderLocationSharing(user.id),
+      loadProviderServiceCities(user.id),
     ]);
-    return provider ? { ...provider, location_sharing_enabled: locationSharingEnabled } : null;
+    return provider ? {
+      ...provider,
+      location_sharing_enabled: locationSharingEnabled,
+      service_city_ids: serviceCityIds,
+    } : null;
   }, [user]);
   const { data: profile, loading, error, refresh } = useRemoteData(load);
   const [cityId, setCityId] = useState('');
+  const [serviceCityIds, setServiceCityIds] = useState<string[]>([]);
+  const [providerType, setProviderType] = useState<ProfessionalProfile['providerType']>('INDIVIDUAL');
   const [neighborhoodId, setNeighborhoodId] = useState('');
   const [primaryCategoryId, setPrimaryCategoryId] = useState('');
   const [showCategoryProposal, setShowCategoryProposal] = useState(false);
@@ -86,6 +93,8 @@ export function ProviderProfile() {
   const locationSharingEnabled = locationUpdated ?? profile?.location_sharing_enabled ?? false;
   useEffect(() => {
     setCityId(profile?.city_id ?? '');
+    setServiceCityIds((profile?.service_city_ids ?? []).filter((id: string) => id !== profile?.city_id));
+    setProviderType(profile?.provider_type ?? 'INDIVIDUAL');
     setNeighborhoodId(profile?.neighborhood_id ?? '');
     setPhotoUrl(profile?.photo_url ?? null);
     const savedCategory = catalog?.categories.find((category) =>
@@ -114,7 +123,7 @@ export function ProviderProfile() {
         profession: selectedCategory.name,
         primary_category_id: selectedCategory.id,
         bio: String(formData.get('bio')),
-        provider_type: String(formData.get('provider_type')) as ProfessionalProfile['providerType'],
+        provider_type: providerType,
         city_id: String(formData.get('city_id')) || null,
         neighborhood_id: String(formData.get('neighborhood_id')) || null,
         years_experience: Number(formData.get('years_experience')) || 0,
@@ -122,6 +131,9 @@ export function ProviderProfile() {
         phone: String(formData.get('phone')) || null,
         whatsapp: String(formData.get('whatsapp')) || null,
         photo_url: photoUrl,
+        service_city_ids: providerType === 'COMPANY'
+          ? [String(formData.get('city_id') || ''), ...serviceCityIds].filter(Boolean)
+          : [String(formData.get('city_id') || '')].filter(Boolean),
       });
       setSaved(true);
       refresh();
@@ -183,7 +195,8 @@ export function ProviderProfile() {
     }
   };
   return <div><PageHeader title="Mon profil professionnel" subtitle="Informations visibles publiquement." /><RemoteStatus loading={loading} error={error} /><form key={profile?.id ?? 'new'} onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2 card p-6"><div className="flex items-center gap-4"><div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-primary-500">{photoUrl ? <img src={photoUrl} alt={displayName || 'Photo du prestataire'} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-white">{displayName?.[0] ?? <User />}</div>}</div><div><h2 className="font-semibold text-ink-700">{displayName || 'Nouveau profil'}</h2><p className="text-sm text-ink-500">{profile?.profession || 'Ajoutez votre métier'}</p>{profile && <div className="mt-2"><VerificationBadge status={profile.verification_status} /></div>}<label className="btn-outline mt-3 inline-flex cursor-pointer px-3 py-2"><Upload className="h-4 w-4" />{photoUploading ? 'Compression…' : 'Changer la photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={photoUploading} onChange={(event) => void uploadPhoto(event.target.files?.[0])} /></label><p className="mt-1 text-xs text-ink-400">JPEG, PNG ou WebP · compression automatique sous 240 Ko</p></div></div>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><div><label className="label" htmlFor="provider-category">Métier / catégorie</label><select id="provider-category" name="primary_category_id" value={primaryCategoryId} onChange={(event) => setPrimaryCategoryId(event.target.value)} required className="input"><option value="">Choisir un métier</option>{(catalog?.categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" onClick={() => { setShowCategoryProposal((shown) => !shown); setProposalError(null); setProposalSent(false); }} className="mt-2 text-left text-sm font-medium text-primary-600 hover:underline">Mon métier n’est pas dans la liste ?</button>{showCategoryProposal && <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-4"><label className="label" htmlFor="category-proposal">Métier à proposer</label><input id="category-proposal" value={categoryProposal} onChange={(event) => setCategoryProposal(event.target.value)} maxLength={100} className="input" placeholder="Ex. Réparateur de panneaux solaires" /><label className="label mt-3" htmlFor="category-description">Précision (facultative)</label><textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} className="input min-h-[80px]" placeholder="Décrivez brièvement cette activité" /><button type="button" onClick={() => void proposeCategory()} disabled={submittingProposal || categoryProposal.trim().length < 2} className="btn-outline mt-3">{submittingProposal ? 'Envoi…' : 'Envoyer à l’administration'}</button>{proposalError && <p className="mt-2 text-sm text-error" role="alert">{proposalError}</p>}</div>}{proposalSent && <p className="mt-2 text-sm text-accent-700" role="status">Proposition envoyée. L’administration la vérifiera avant de l’ajouter au catalogue.</p>}</div><div><label className="label" htmlFor="provider-city">Ville</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { setCityId(event.target.value); setNeighborhoodId(''); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" defaultValue={profile?.provider_type ?? 'INDIVIDUAL'} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2"><Field label="Nom professionnel" name="display_name" value={profile?.display_name ?? displayName} required /><div><label className="label" htmlFor="provider-category">Métier / catégorie</label><select id="provider-category" name="primary_category_id" value={primaryCategoryId} onChange={(event) => setPrimaryCategoryId(event.target.value)} required className="input"><option value="">Choisir un métier</option>{(catalog?.categories ?? []).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" onClick={() => { setShowCategoryProposal((shown) => !shown); setProposalError(null); setProposalSent(false); }} className="mt-2 text-left text-sm font-medium text-primary-600 hover:underline">Mon métier n’est pas dans la liste ?</button>{showCategoryProposal && <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-4"><label className="label" htmlFor="category-proposal">Métier à proposer</label><input id="category-proposal" value={categoryProposal} onChange={(event) => setCategoryProposal(event.target.value)} maxLength={100} className="input" placeholder="Ex. Réparateur de panneaux solaires" /><label className="label mt-3" htmlFor="category-description">Précision (facultative)</label><textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} className="input min-h-[80px]" placeholder="Décrivez brièvement cette activité" /><button type="button" onClick={() => void proposeCategory()} disabled={submittingProposal || categoryProposal.trim().length < 2} className="btn-outline mt-3">{submittingProposal ? 'Envoi…' : 'Envoyer à l’administration'}</button>{proposalError && <p className="mt-2 text-sm text-error" role="alert">{proposalError}</p>}</div>}{proposalSent && <p className="mt-2 text-sm text-accent-700" role="status">Proposition envoyée. L’administration la vérifiera avant de l’ajouter au catalogue.</p>}</div><div><label className="label" htmlFor="provider-city">Ville principale</label><select id="provider-city" name="city_id" value={cityId} onChange={(event) => { const nextCityId = event.target.value; setCityId(nextCityId); setNeighborhoodId(''); setServiceCityIds((current) => [...new Set([...current, ...(providerType === 'COMPANY' && cityId ? [cityId] : [])])].filter((id) => id !== nextCityId)); }} className="input"><option value="">Choisir une ville</option>{(catalog?.cities ?? []).map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}</select></div><div><label className="label" htmlFor="provider-neighborhood">Quartier</label><select id="provider-neighborhood" name="neighborhood_id" value={neighborhoodId} onChange={(event) => setNeighborhoodId(event.target.value)} className="input"><option value="">Tous les quartiers</option>{(catalog?.neighborhoods ?? []).filter((item) => item.cityId === cityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field label="Expérience (années)" name="years_experience" value={String(profile?.years_experience ?? 0)} type="number" /><div><label className="label" htmlFor="provider-type">Type</label><select id="provider-type" name="provider_type" value={providerType} onChange={(event) => setProviderType(event.target.value as ProfessionalProfile['providerType'])} disabled={!!profile?.company_trial_started_at} className="input"><option value="INDIVIDUAL">Individuel</option><option value="COMPANY">Entreprise</option></select></div><Field label="Téléphone" name="phone" value={profile?.phone ?? ''} /><Field label="WhatsApp" name="whatsapp" value={profile?.whatsapp ?? ''} /></div>
+      {providerType === 'COMPANY' && <div className="mt-5 rounded-xl border border-ink-100 p-4"><h3 className="font-semibold text-ink-700">Autres villes couvertes</h3><p className="mt-1 text-sm text-ink-500">Les entreprises peuvent sélectionner plusieurs villes pendant leur mois d’essai gratuit.</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{(catalog?.cities ?? []).filter((city) => city.id !== cityId).map((city) => <label key={city.id} className="flex items-center gap-2 text-sm text-ink-700"><input type="checkbox" checked={serviceCityIds.includes(city.id)} onChange={(event) => setServiceCityIds((current) => event.target.checked ? [...current, city.id] : current.filter((id) => id !== city.id))} className="h-4 w-4 rounded text-primary-500" />{city.name}{city.province ? ` · ${city.province}` : ''}</label>)}</div></div>}
       <div className="mt-4"><label className="label" htmlFor="provider-bio">Présentation</label><textarea id="provider-bio" name="bio" className="input min-h-[120px]" defaultValue={profile?.bio ?? ''} /></div>
       {saveError && <p className="mt-4 text-sm text-error" role="alert">{saveError}</p>}{saved && <p className="mt-4 text-sm text-accent-700" role="status">Profil enregistré. Sa publication nécessite une validation administrateur.</p>}
       <button disabled={saving} className="btn-primary mt-6">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
@@ -460,9 +473,20 @@ export function ProviderSubscription() {
   const [paymentDetails, setPaymentDetails] = useState('');
   const load = useCallback(async (): Promise<Awaited<ReturnType<typeof loadProviderSubscription>>> => user
     ? loadProviderSubscription(user.id)
-    : { current: null, plans: [], currentPlan: null }, [user]);
+    : {
+      current: null,
+      plans: [],
+      currentPlan: null,
+      providerType: 'INDIVIDUAL',
+      companyTrialStartedAt: null,
+      companyTrialEndsAt: null,
+    }, [user]);
   const { data, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
+  const trialDaysLeft = data?.companyTrialEndsAt
+    ? Math.max(0, Math.ceil((new Date(data.companyTrialEndsAt).getTime() - Date.now()) / 86400000))
+    : 0;
+  const companyTrialActive = data?.providerType === 'COMPANY' && trialDaysLeft > 0;
   const request = async (planId: string, requiresPayment: boolean) => {
     if (!user) return;
     if (requiresPayment && !paymentDetails.trim()) {
@@ -479,7 +503,13 @@ export function ProviderSubscription() {
     }
   };
   const hasPaidPlan = (data?.plans ?? []).some((plan) => plan.price > 0 && !plan.selected && !plan.pending);
-  return <div><PageHeader title="Abonnements" subtitle="Gérez votre formule MOSALA." /><RemoteStatus loading={loading} error={error} />{hasPaidPlan && <div className="card mb-5 p-5"><h2 className="font-semibold text-ink-700">Référence du paiement</h2><p className="mt-1 text-sm text-ink-500">Après le paiement manuel, indiquez la méthode et la référence reçue. L’administration vérifiera le paiement avant d’activer l’offre.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><label className="label" htmlFor="subscription-method">Méthode</label><select id="subscription-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="input"><option>M-Pesa</option><option>Orange Money</option><option>Airtel Money</option><option>Virement bancaire</option><option>Autre</option></select></div><div><label className="label" htmlFor="subscription-reference">Référence de transaction</label><input id="subscription-reference" value={paymentDetails} onChange={(event) => setPaymentDetails(event.target.value)} maxLength={1000} className="input" placeholder="Référence reçue après paiement" /></div></div></div>}{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}{(data?.plans ?? []).map((plan) => <div key={plan.id} className={`card mb-4 p-5 ${plan.popular ? 'ring-2 ring-accent-400' : ''}`}><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-semibold text-ink-700">{plan.tier}</h3><p className="mt-1 text-sm text-ink-500">{plan.features.join(' • ')}</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{plan.price === 0 ? 'Gratuit' : `${formatPrice(plan.price, plan.currency)} / ${plan.period}`}</p>{plan.selected ? <span className="badge-success">Formule active</span> : plan.pending ? <span className="badge-warning">Demande en attente</span> : <button onClick={() => void request(plan.id, plan.price > 0)} className="btn-outline mt-2">{plan.price === 0 ? 'Choisir' : 'Déclarer mon paiement'}</button>}</div></div></div>)}</div>;
+  return <div><PageHeader title="Abonnements" subtitle="Gérez votre formule MOSALA." /><RemoteStatus loading={loading} error={error} />
+    {data?.providerType === 'COMPANY' && <div className={`card mb-5 p-5 ${companyTrialActive ? 'border-accent-200 bg-accent-50' : 'border-warning/30 bg-warning/10'}`}><h2 className="font-semibold text-ink-700">{companyTrialActive ? 'Essai Entreprise gratuit en cours' : 'Période d’essai Entreprise terminée'}</h2><p className="mt-1 text-sm text-ink-600">{companyTrialActive ? `Votre essai d’un mois prend fin dans ${trialDaysLeft} jour(s), le ${new Date(data.companyTrialEndsAt!).toLocaleDateString('fr-CD')}.` : 'Pour continuer à apparaître dans les résultats avec plusieurs villes et services, choisissez l’abonnement Entreprise ci-dessous.'}</p></div>}
+    {hasPaidPlan && <div className="card mb-5 p-5"><h2 className="font-semibold text-ink-700">Référence du paiement</h2><p className="mt-1 text-sm text-ink-500">Après le paiement manuel, indiquez la méthode et la référence reçue. L’administration vérifiera le paiement avant d’activer l’offre.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><label className="label" htmlFor="subscription-method">Méthode</label><select id="subscription-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="input"><option>M-Pesa</option><option>Orange Money</option><option>Airtel Money</option><option>Virement bancaire</option><option>Autre</option></select></div><div><label className="label" htmlFor="subscription-reference">Référence de transaction</label><input id="subscription-reference" value={paymentDetails} onChange={(event) => setPaymentDetails(event.target.value)} maxLength={1000} className="input" placeholder="Référence reçue après paiement" /></div></div></div>}
+    {actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}
+    {(data?.plans ?? []).map((plan) => <div key={plan.id} className={`card mb-4 p-5 ${plan.popular ? 'ring-2 ring-accent-400' : ''}`}><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-semibold text-ink-700">{plan.name}</h3><p className="mt-1 text-sm text-ink-500">{plan.features.join(' • ')}</p></div><div className="text-right"><p className="font-display text-xl font-bold text-primary-600">{plan.price === 0 ? 'Gratuit' : `${formatPrice(plan.price, plan.currency)} / ${plan.period === 'month' ? 'mois' : plan.period}`}</p>{plan.selected ? <span className="badge-success">Formule active</span> : plan.pending ? <span className="badge-warning">Demande en attente</span> : <button onClick={() => void request(plan.id, plan.price > 0)} className="btn-outline mt-2">{plan.price === 0 ? 'Choisir' : 'Déclarer mon paiement'}</button>}</div></div></div>)}
+    {data?.providerType === 'COMPANY' && !loading && data.plans.length === 0 && <p className="card p-5 text-sm text-ink-500">L’offre Entreprise est en cours de configuration. Contactez l’administration pour votre abonnement.</p>}
+  </div>;
 }
 
 export function ProviderStats() {

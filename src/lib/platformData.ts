@@ -80,6 +80,7 @@ interface PlanRow {
   currency: Currency;
   billing_period: string;
   features: string[] | null;
+  audience: ProfessionalProfile['providerType'];
 }
 
 export interface PublicCatalog {
@@ -97,6 +98,7 @@ export interface PublicCatalog {
     period: string;
     features: string[];
     popular: boolean;
+    audience: ProfessionalProfile['providerType'];
   }>;
 }
 
@@ -123,7 +125,7 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
     rows<CityRow>(db.from('cities').select('id,province_id,name').order('name')),
     rows<NeighborhoodRow>(db.from('neighborhoods').select('id,city_id,name').order('name')),
     rows<ProviderRow>(db.from('professional_profiles').select('id,slug,display_name,profession,bio,provider_type,city_id,neighborhood_id,availability,verification_status,plan_tier,years_experience,starting_price,starting_currency,phone,whatsapp,profile_views,rating,reviews_count,created_at,photo_url').eq('published', true).order('rating', { ascending: false })),
-    rows<PlanRow>(db.from('subscription_plans').select('id,tier,name,price,currency,billing_period,features').eq('is_active', true).order('price')),
+    rows<PlanRow>(db.from('subscription_plans').select('id,tier,name,price,currency,billing_period,features,audience').eq('is_active', true).order('price')),
   ]);
 
   const providerIds = providerRows.map((provider) => provider.id);
@@ -257,6 +259,7 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
       period: plan.billing_period,
       features: plan.features ?? [],
       popular: plan.tier === 'PREMIUM',
+      audience: plan.audience,
     })),
   };
 }
@@ -300,7 +303,7 @@ export async function loadReviews(professionalProfileId: string) {
 
 export async function loadSubscriptionPlans() {
   const db = client();
-  return rows<PlanRow>(db.from('subscription_plans').select('id,tier,name,price,currency,billing_period,features').eq('is_active', true).order('price'));
+  return rows<PlanRow>(db.from('subscription_plans').select('id,tier,name,price,currency,billing_period,features,audience').eq('is_active', true).order('price'));
 }
 
 export async function loadClientRequests(userId: string): Promise<ServiceRequest[]> {
@@ -734,16 +737,18 @@ export async function saveProviderProfile(userId: string, profile: {
   phone: string | null;
   whatsapp: string | null;
   photo_url: string | null;
+  service_city_ids?: string[];
 }) {
   const db = client();
+  const { service_city_ids: serviceCityIds, ...profileData } = profile;
   const { data: existing, error: existingError } = await db.from('professional_profiles').select('id').eq('user_id', userId).maybeSingle();
   if (existingError) throw new Error(existingError.message);
   let profileId: string | undefined = existing?.id;
   if (existing) {
-    const { error } = await db.from('professional_profiles').update(profile).eq('user_id', userId);
+    const { error } = await db.from('professional_profiles').update(profileData).eq('user_id', userId);
     if (error) throw new Error(error.message);
   } else {
-    const { data, error } = await db.from('professional_profiles').insert({ ...profile, user_id: userId }).select('id').single();
+    const { data, error } = await db.from('professional_profiles').insert({ ...profileData, user_id: userId }).select('id').single();
     if (error) throw new Error(error.message);
     profileId = data.id;
   }
@@ -760,6 +765,40 @@ export async function saveProviderProfile(userId: string, profile: {
   const categories = new Set(serviceCategories.map((service) => service.category_id));
   if (profile.primary_category_id) categories.add(profile.primary_category_id);
   await syncProviderCategories(profileId, categories);
+
+  if (serviceCityIds) {
+    const cityIds = [...new Set(serviceCityIds.filter(Boolean))];
+    const existingLocations = await rows<{ city_id: string; neighborhood_id: string | null }>(
+      db.from('professional_locations').select('city_id,neighborhood_id').eq('professional_profile_id', profileId)
+    );
+    const existingCityIds = new Set(existingLocations.map((location) => location.city_id));
+    const removedCityIds = [...existingCityIds].filter((cityId) => !cityIds.includes(cityId));
+    if (removedCityIds.length) {
+      const { error } = await db.from('professional_locations').delete()
+        .eq('professional_profile_id', profileId).in('city_id', removedCityIds);
+      if (error) throw new Error(error.message);
+    }
+
+    const addedCityIds = cityIds.filter((cityId) => !existingCityIds.has(cityId));
+    if (addedCityIds.length) {
+      const { error } = await db.from('professional_locations').insert(addedCityIds.map((city_id) => ({
+        professional_profile_id: profileId,
+        city_id,
+        neighborhood_id: null,
+      })));
+      if (error) throw new Error(error.message);
+    }
+  }
+}
+
+export async function loadProviderServiceCities(userId: string) {
+  const db = client();
+  const profile = await loadProviderProfile(userId);
+  if (!profile) return [];
+  const locations = await rows<{ city_id: string }>(
+    db.from('professional_locations').select('city_id').eq('professional_profile_id', profile.id)
+  );
+  return [...new Set(locations.map((location) => location.city_id))];
 }
 
 export async function setProviderLocationSharing(
@@ -870,24 +909,36 @@ export async function deletePortfolioItem(profileId: string, itemId: string) {
 export async function loadProviderSubscription(userId: string) {
   const db = client();
   type Subscription = { id: string; plan_id: string; status: string; starts_at: string | null; expires_at: string | null };
-  const [subscriptions, plans] = await Promise.all([
+  const [subscriptions, plans, provider] = await Promise.all([
     rows<Subscription>(
       db.from('subscriptions').select('id,plan_id,status,starts_at,expires_at').eq('user_id', userId).order('created_at', { ascending: false })
     ),
     loadSubscriptionPlans(),
+    rows<{
+      provider_type: ProfessionalProfile['providerType'];
+      company_trial_started_at: string | null;
+      company_trial_ends_at: string | null;
+    }>(db.from('professional_profiles').select('provider_type,company_trial_started_at,company_trial_ends_at').eq('user_id', userId).limit(1)),
   ]);
-  const planMap = new Map(plans.map((plan) => [plan.id, plan]));
+  const providerType = provider[0]?.provider_type ?? 'INDIVIDUAL';
+  const providerPlans = plans.filter((plan) => plan.audience === providerType);
+  const planMap = new Map(providerPlans.map((plan) => [plan.id, plan]));
   const current: Subscription | null = subscriptions.length ? subscriptions[0] : null;
   return {
     current,
-    plans: plans.map((plan) => ({
+    providerType,
+    companyTrialStartedAt: provider[0]?.company_trial_started_at ?? null,
+    companyTrialEndsAt: provider[0]?.company_trial_ends_at ?? null,
+    plans: providerPlans.map((plan) => ({
       id: plan.id,
       tier: plan.tier,
+      name: plan.name,
       price: Number(plan.price),
       currency: plan.currency,
       period: plan.billing_period,
       features: plan.features ?? [],
       popular: plan.tier === 'PREMIUM',
+      audience: plan.audience,
       selected: subscriptions.some((subscription) => subscription.plan_id === plan.id && subscription.status === 'ACTIVE'),
       pending: subscriptions.some((subscription) => subscription.plan_id === plan.id && subscription.status === 'PENDING'),
     })),
@@ -1344,12 +1395,37 @@ export async function loadAdminNotifications() {
 
 export async function loadAdminSubscriptionPlans() {
   return rows<PlanRow & { is_active: boolean }>(
-    client().from('subscription_plans').select('id,tier,name,price,currency,billing_period,features,is_active').order('price')
+    client().from('subscription_plans').select('id,tier,name,price,currency,billing_period,features,audience,is_active').order('price')
   );
 }
 
 export async function setAdminSubscriptionPlanActive(planId: string, isActive: boolean) {
-  const { error } = await client().from('subscription_plans').update({ is_active: isActive }).eq('id', planId);
+  const db = client();
+  if (isActive) {
+    const plan = await rows<{ audience: ProfessionalProfile['providerType']; price: number }>(
+      db.from('subscription_plans').select('audience,price').eq('id', planId).limit(1)
+    );
+    if (plan[0]?.audience === 'COMPANY' && Number(plan[0].price) <= 0) {
+      throw new Error('Définissez un tarif supérieur à zéro avant d’activer l’offre Entreprise.');
+    }
+  }
+  const { error } = await db.from('subscription_plans').update({ is_active: isActive }).eq('id', planId);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateAdminSubscriptionPlan(planId: string, price: number, currency: Currency, billingPeriod: 'month' | 'year') {
+  if (!Number.isFinite(price) || price < 0) throw new Error('Le tarif doit être un nombre positif ou nul.');
+  const db = client();
+  const plans = await rows<{ audience: ProfessionalProfile['providerType']; is_active: boolean }>(
+    db.from('subscription_plans').select('audience,is_active').eq('id', planId).limit(1)
+  );
+  if (!plans.length) throw new Error('Cette formule d’abonnement n’existe plus.');
+  if (plans[0].audience === 'COMPANY' && plans[0].is_active && price <= 0) {
+    throw new Error('Désactivez l’offre Entreprise avant de supprimer son tarif.');
+  }
+  const { error } = await db.from('subscription_plans')
+    .update({ price, currency, billing_period: billingPeriod })
+    .eq('id', planId);
   if (error) throw new Error(error.message);
 }
 

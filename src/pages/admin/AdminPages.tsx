@@ -16,7 +16,7 @@ import {
   loadPayments, loadPublicCatalog, loadAdminSponsored, createAdminSponsoredListing, reviewPayment, reviewVerification,
   resolveAdminDispute, reviewCategorySuggestion, saveAdminProviderDetail, saveAdminSetting, saveAdminUserDetail,
   setAdminSubscriptionPlanActive, setProviderPublished, setProviderVerification, setSponsoredListingActive,
-  updateAdminCityCoordinates, updateContactMessageStatus, updateReport,
+  updateAdminCityCoordinates, updateAdminSubscriptionPlan, updateContactMessageStatus, updateReport,
 } from '@/lib/platformData';
 import { formatPrice } from '@/lib/utils';
 import { uploadCompressedImage } from '@/lib/imageUpload';
@@ -468,6 +468,25 @@ export function AdminSubscriptions() {
   const { data, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actingId, setActingId] = useState<string | null>(null);
+  const savePlan = async (event: FormEvent<HTMLFormElement>, id: string) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setActingId(id);
+    try {
+      await updateAdminSubscriptionPlan(
+        id,
+        Number(values.get('price')),
+        String(values.get('currency')) as 'USD' | 'CDF',
+        String(values.get('billing_period')) as 'month' | 'year',
+      );
+      setActionError(null);
+      refresh();
+    } catch (error: unknown) {
+      setActionError(messageOf(error));
+    } finally {
+      setActingId(null);
+    }
+  };
   const togglePlan = async (id: string, isActive: boolean) => {
     setActingId(id);
     try {
@@ -480,7 +499,7 @@ export function AdminSubscriptions() {
       setActingId(null);
     }
   };
-  return <div><PageHeader title="Abonnements" subtitle="Gérez les formules commerciales disponibles dans MOSALA." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Formule', 'Prix', 'Période', 'Fonctionnalités', 'Statut', 'Action']} rows={(data ?? []).map((plan) => [plan.name, plan.price === 0 ? 'Gratuit' : formatPrice(Number(plan.price), plan.currency), plan.billing_period, (plan.features ?? []).join(', '), plan.is_active ? 'Active' : 'Inactive', <button key={plan.id} disabled={actingId === plan.id} onClick={() => void togglePlan(plan.id, plan.is_active)} className="btn-outline px-3 py-1.5">{actingId === plan.id ? 'Enregistrement…' : plan.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
+  return <div><PageHeader title="Abonnements" subtitle="Configurez les tarifs individuels et entreprise. L’offre entreprise doit avoir un tarif avant activation." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Public', 'Formule et fonctionnalités', 'Tarif / période', 'Statut']} rows={(data ?? []).map((plan) => [plan.audience === 'COMPANY' ? 'Entreprise' : 'Individuel', <div key={plan.id}><strong>{plan.name}</strong><p className="mt-1 text-xs text-ink-500">{(plan.features ?? []).join(', ')}</p></div>, <form key={plan.id} onSubmit={(event) => void savePlan(event, plan.id)} className="flex min-w-64 items-center gap-2"><input name="price" type="number" min="0" step="0.01" required defaultValue={plan.price} className="input w-28" aria-label={`Tarif de ${plan.name}`} /><select name="currency" defaultValue={plan.currency} className="input w-24" aria-label={`Devise de ${plan.name}`}><option value="USD">USD</option><option value="CDF">CDF</option></select><select name="billing_period" defaultValue={plan.billing_period} className="input w-28" aria-label={`Période de ${plan.name}`}><option value="month">Mois</option><option value="year">Année</option></select><button disabled={actingId === plan.id} className="btn-outline px-3 py-2">{actingId === plan.id ? '…' : 'Enregistrer'}</button></form>, <div key={plan.id} className="flex items-center gap-2"><span>{plan.is_active ? 'Active' : 'Inactive'}</span><button key={plan.id} disabled={actingId === plan.id || (!plan.is_active && plan.audience === 'COMPANY' && Number(plan.price) <= 0)} title={!plan.is_active && plan.audience === 'COMPANY' && Number(plan.price) <= 0 ? 'Définissez un tarif supérieur à zéro avant activation.' : undefined} onClick={() => void togglePlan(plan.id, plan.is_active)} className="btn-outline px-3 py-1.5">{actingId === plan.id ? 'Enregistrement…' : plan.is_active ? 'Désactiver' : 'Activer'}</button></div>])} /></div>;
 }
 
 export function AdminPayments() {
