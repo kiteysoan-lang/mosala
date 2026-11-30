@@ -1,0 +1,31 @@
+{
+  "name": "MOSALA — Les compétences trouvent leur marché",
+  "short_name": "MOSALA",
+  "description": "La marketplace des compétences à Matadi et dans le Kongo-Central.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#173B63",
+  "icons": [
+    {
+      "src": "/icons/mosala-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/mosala-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/mosala-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

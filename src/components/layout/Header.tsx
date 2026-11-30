@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, Bell, User, ChevronDown, LayoutDashboard, Wrench, LogOut, Settings } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { AdminAccessLink } from '@/components/auth/AdminAccessLink';
+import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
 
@@ -77,6 +78,8 @@ export function Header() {
             </NavLink>
           ))}
         </nav>
+
+        <PwaInstallButton />
 
         <div className="hidden lg:flex items-center gap-2">
           {user ? (
