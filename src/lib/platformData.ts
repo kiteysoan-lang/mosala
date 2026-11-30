@@ -87,6 +87,7 @@ export interface PublicCatalog {
   cities: City[];
   neighborhoods: Neighborhood[];
   professionals: ProfessionalProfile[];
+  sponsoredAds: import('@/types').SponsoredAd[];
   plans: Array<{
     id: string;
     tier: PlanTier;
@@ -131,9 +132,22 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
       rows<ProviderServiceRow>(db.from('professional_services').select('professional_profile_id,service_id').in('professional_profile_id', providerIds)),
       rows<ProviderLocationRow>(db.from('professional_locations').select('professional_profile_id,city_id,neighborhood_id').in('professional_profile_id', providerIds)),
       rows<PortfolioRow>(db.from('portfolio_items').select('id,professional_profile_id,title,image_url').in('professional_profile_id', providerIds).order('sort_order')),
-      rows<{ professional_profile_id: string }>(db.from('sponsored_listings').select('professional_profile_id').in('professional_profile_id', providerIds)),
+      rows<{
+        id: string;
+        professional_profile_id: string;
+        placement: string;
+        title: string | null;
+        image_url: string | null;
+        destination_url: string | null;
+        advertiser_name: string | null;
+      }>(db.from('sponsored_listings')
+        .select('id,professional_profile_id,placement,title,image_url,destination_url,advertiser_name')
+        .eq('is_active', true)
+        .lte('starts_at', new Date().toISOString())
+        .gte('ends_at', new Date().toISOString())
+        .in('professional_profile_id', providerIds)),
     ])
-    : [[], [], [], [], []] as [ProviderCategoryRow[], ProviderServiceRow[], ProviderLocationRow[], PortfolioRow[], { professional_profile_id: string }[]];
+    : [[], [], [], [], []] as [ProviderCategoryRow[], ProviderServiceRow[], ProviderLocationRow[], PortfolioRow[], Array<{ id: string; professional_profile_id: string; placement: string; title: string | null; image_url: string | null; destination_url: string | null; advertiser_name: string | null }>];
   const sponsoredProviderIds = new Set(sponsoredRows.map((listing) => listing.professional_profile_id));
 
   const provincesById = new Map(provinceRows.map((province) => [province.id, province]));
@@ -215,6 +229,16 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
     cityId: neighborhood.city_id,
     name: neighborhood.name,
   }));
+  const sponsoredAds = sponsoredRows
+    .filter((listing) => listing.placement === 'ACCUEIL')
+    .map((listing) => ({
+      id: listing.id,
+      title: listing.title ?? 'Annonce sponsorisée',
+      advertiserName: listing.advertiser_name ?? undefined,
+      imageUrl: listing.image_url ?? undefined,
+      destinationUrl: listing.destination_url ?? undefined,
+      placement: listing.placement,
+    }));
 
   return {
     categories,
@@ -222,6 +246,7 @@ export async function loadPublicCatalog(): Promise<PublicCatalog> {
     cities,
     neighborhoods,
     professionals,
+    sponsoredAds,
     plans: planRows.map((plan) => ({
       id: plan.id,
       tier: plan.tier,
@@ -1329,8 +1354,9 @@ export async function loadAdminSponsored() {
   const db = client();
   const listings = await rows<{
     id: string; professional_profile_id: string; placement: string; starts_at: string;
-    ends_at: string; is_active: boolean;
-  }>(db.from('sponsored_listings').select('id,professional_profile_id,placement,starts_at,ends_at,is_active').order('created_at', { ascending: false }));
+    ends_at: string; is_active: boolean; title: string | null; image_url: string | null;
+    destination_url: string | null; advertiser_name: string | null;
+  }>(db.from('sponsored_listings').select('id,professional_profile_id,placement,starts_at,ends_at,is_active,title,image_url,destination_url,advertiser_name').order('created_at', { ascending: false }));
   if (!listings.length) return [];
   const profiles = await rows<{ id: string; display_name: string; plan_tier: PlanTier }>(
     db.from('professional_profiles').select('id,display_name,plan_tier').in('id', [...new Set(listings.map((item) => item.professional_profile_id))])
@@ -1345,6 +1371,29 @@ export async function loadAdminSponsored() {
 
 export async function setSponsoredListingActive(listingId: string, isActive: boolean) {
   const { error } = await client().from('sponsored_listings').update({ is_active: isActive }).eq('id', listingId);
+  if (error) throw new Error(error.message);
+}
+
+export async function createAdminSponsoredListing(input: {
+  professional_profile_id: string;
+  advertiser_name: string;
+  title: string;
+  image_url: string;
+  destination_url: string;
+  starts_at: string;
+  ends_at: string;
+}) {
+  const { error } = await client().from('sponsored_listings').insert({
+    professional_profile_id: input.professional_profile_id,
+    placement: 'ACCUEIL',
+    advertiser_name: input.advertiser_name.trim() || null,
+    title: input.title.trim(),
+    image_url: input.image_url.trim() || null,
+    destination_url: input.destination_url.trim() || null,
+    starts_at: input.starts_at,
+    ends_at: input.ends_at,
+    is_active: true,
+  });
   if (error) throw new Error(error.message);
 }
 

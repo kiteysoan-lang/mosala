@@ -25,6 +25,7 @@ export function HomePage() {
   const services = catalog?.services ?? [];
   const cities = catalog?.cities ?? [];
   const professionals = catalog?.professionals ?? [];
+  const sponsoredAds = catalog?.sponsoredAds ?? [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +79,7 @@ export function HomePage() {
               Trouvez le professionnel qu'il vous faut.
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-base text-white drop-shadow-[0_1px_5px_rgba(10,26,48,0.65)] sm:text-lg">
-              Artisans, experts et services de qualité à Matadi et partout au Kongo-Central.
+              Artisans, experts et services de qualité partout en République démocratique du Congo.
             </p>
 
             {/* Search bar */}
@@ -177,6 +178,28 @@ export function HomePage() {
         </div>
       </section>
 
+      {sponsoredAds.length > 0 && (
+        <section className="section pb-10" aria-label="Annonces partenaires">
+          <div className="grid gap-4 md:grid-cols-2">
+            {sponsoredAds.slice(0, 2).map((ad) => {
+              const content = (
+                <div className="card relative h-44 overflow-hidden bg-primary-700 text-white">
+                  {ad.imageUrl && <img src={ad.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                  <div className="absolute inset-0 bg-gradient-to-r from-primary-800/95 via-primary-700/75 to-primary-700/20" />
+                  <div className="relative flex h-full flex-col justify-end p-6">
+                    {ad.advertiserName && <p className="text-xs font-semibold uppercase tracking-wide text-accent-200">{ad.advertiserName}</p>}
+                    <h2 className="mt-1 max-w-md text-xl font-bold text-white">{ad.title}</h2>
+                  </div>
+                </div>
+              );
+              return ad.destinationUrl
+                ? <a key={ad.id} href={ad.destinationUrl} target="_blank" rel="noreferrer">{content}</a>
+                : <div key={ad.id}>{content}</div>;
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Prestataires recommandés */}
       <section className="section py-8">
         <div className="flex items-end justify-between mb-5">
@@ -227,7 +250,7 @@ export function HomePage() {
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">Vous êtes un professionnel ?</h2>
               <p className="mt-3 text-accent-50 text-lg">
-                Développez votre clientèle à Matadi. Créez votre profil gratuitement et recevez des demandes de prospection.
+                Développez votre clientèle partout en RD Congo. Créez votre profil gratuitement et recevez des demandes de prospection.
               </p>
               <ul className="mt-6 space-y-2.5">
                 {['Profil public gratuit', 'Recevez des demandes qualifiées', 'Envoyez des devis professionnels', 'Développez votre visibilité'].map((f) => (

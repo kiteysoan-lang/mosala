@@ -16,12 +16,13 @@ interface AuthContextValue {
   configurationError: string | null;
   passwordRecovery: boolean;
   isAdmin: () => Promise<boolean>;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (identifier: string, password: string, method?: 'email' | 'phone') => Promise<void>;
   signInWithGoogle: (destination: string, forRegistration?: boolean) => Promise<void>;
   signUp: (
-    email: string,
+    identifier: string,
     password: string,
-    metadata: { first_name: string; last_name: string; phone: string }
+    metadata: { first_name: string; last_name: string; phone: string },
+    method?: 'email' | 'phone'
   ) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -41,6 +42,14 @@ function getSafeDestination(destination: string) {
   return destination.startsWith('/') && !destination.startsWith('//') && !destination.includes('\\')
     ? destination
     : '/client';
+}
+
+function normalizePhone(phone: string) {
+  const compact = phone.replace(/[^\d+]/g, '');
+  if (compact.startsWith('+')) return compact;
+  if (compact.startsWith('243')) return `+${compact}`;
+  if (compact.startsWith('0')) return `+243${compact.slice(1)}`;
+  return `+243${compact}`;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -93,8 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
       return data;
     },
-    signIn: async (email, password) => {
-      const { data, error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
+    signIn: async (identifier, password, method = 'email') => {
+      const credentials = method === 'phone'
+        ? { phone: normalizePhone(identifier), password }
+        : { email: identifier, password };
+      const { data, error } = await getSupabaseClient().auth.signInWithPassword(credentials);
       if (error) throw error;
       setSession(data.session);
     },
@@ -114,16 +126,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw error;
     },
-    signUp: async (email, password, metadata) => {
+    signUp: async (identifier, password, metadata, method = 'email') => {
       const client = getSupabaseClient();
       const { data: registrationOpen, error: settingsError } = await client.rpc('is_registration_open');
       if (settingsError) throw settingsError;
       if (!registrationOpen) throw new Error('Les inscriptions sont temporairement fermées.');
-      const { data, error } = await client.auth.signUp({
-        email,
-        password,
-        options: { data: metadata },
-      });
+      const signUpPayload = method === 'phone'
+        ? { phone: normalizePhone(identifier), password, options: { data: { ...metadata, phone: normalizePhone(identifier) } } }
+        : { email: identifier, password, options: { data: metadata } };
+      const { data, error } = await client.auth.signUp(signUpPayload);
       if (error) throw error;
       if (data.session) setSession(data.session);
       return { needsEmailConfirmation: !data.session };

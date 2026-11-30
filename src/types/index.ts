@@ -221,3 +221,12 @@ export interface Report {
   status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED';
   date: string;
 }
+
+export interface SponsoredAd {
+  id: string;
+  title: string;
+  advertiserName?: string;
+  imageUrl?: string;
+  destinationUrl?: string;
+  placement: string;
+}

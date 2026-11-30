@@ -13,7 +13,7 @@ import {
   loadAdminDisputesForUser, loadAdminProviderDetail, loadAdminProviders, loadAdminQuotes, loadAdminReports, loadAdminRequests, loadAdminReviews,
   loadAdminUserDetail,
   loadAdminSettings, loadAdminSubscriptionPlans, loadAdminUsers, loadAdminVerifications,
-  loadPayments, loadPublicCatalog, loadAdminSponsored, reviewPayment, reviewVerification,
+  loadPayments, loadPublicCatalog, loadAdminSponsored, createAdminSponsoredListing, reviewPayment, reviewVerification,
   resolveAdminDispute, reviewCategorySuggestion, saveAdminProviderDetail, saveAdminSetting, saveAdminUserDetail,
   setAdminSubscriptionPlanActive, setProviderPublished, setProviderVerification, setSponsoredListingActive,
   updateAdminCityCoordinates, updateContactMessageStatus, updateReport,
@@ -499,9 +499,13 @@ export function AdminPayments() {
 }
 
 export function AdminSponsored() {
-  const load = useCallback(() => loadAdminSponsored(), []);
+  const load = useCallback(async () => {
+    const [listings, providers] = await Promise.all([loadAdminSponsored(), loadAdminProviders()]);
+    return { listings, providers };
+  }, []);
   const { data, loading, error, refresh } = useRemoteData(load);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const toggle = async (id: string, active: boolean) => {
     try {
       await setSponsoredListingActive(id, !active);
@@ -511,7 +515,30 @@ export function AdminSponsored() {
       setActionError(messageOf(error));
     }
   };
-  return <div><PageHeader title="Annonces sponsorisées" subtitle="Visibilité commerciale configurée dans MOSALA." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<Table headers={['Prestataire', 'Plan', 'Position', 'Début', 'Fin', 'Statut', 'Action']} rows={(data ?? []).map((listing) => [listing.provider, listing.plan, listing.placement, listing.starts_at.slice(0, 10), listing.ends_at.slice(0, 10), listing.is_active ? 'Actif' : 'Inactif', <button key={listing.id} onClick={() => void toggle(listing.id, listing.is_active)} className="btn-outline px-3 py-1.5">{listing.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
+  const createListing = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    try {
+      await createAdminSponsoredListing({
+        professional_profile_id: String(values.get('provider_id')),
+        advertiser_name: String(values.get('advertiser_name') ?? ''),
+        title: String(values.get('title') ?? ''),
+        image_url: String(values.get('image_url') ?? ''),
+        destination_url: String(values.get('destination_url') ?? ''),
+        starts_at: new Date(`${String(values.get('starts_at'))}T00:00:00Z`).toISOString(),
+        ends_at: new Date(`${String(values.get('ends_at'))}T23:59:59Z`).toISOString(),
+      });
+      setActionError(null);
+      setSaved(true);
+      form.reset();
+      refresh();
+    } catch (createError: unknown) {
+      setSaved(false);
+      setActionError(messageOf(createError));
+    }
+  };
+  return <div><PageHeader title="Annonces sponsorisées" subtitle="Gérez les bannières publicitaires affichées sur la page d'accueil." /><RemoteStatus loading={loading} error={error} />{actionError && <p className="mb-3 text-sm text-error" role="alert">{actionError}</p>}<form onSubmit={(event) => void createListing(event)} className="card mb-6 grid gap-3 p-5 lg:grid-cols-3"><div><label className="label" htmlFor="ad-provider">Prestataire</label><select id="ad-provider" name="provider_id" required className="input"><option value="">Choisir…</option>{(data?.providers ?? []).map((provider) => <option key={provider.id} value={provider.id}>{provider.display_name}</option>)}</select></div><AdminField label="Annonceur" name="advertiser_name" /><AdminField label="Titre de l’annonce" name="title" required /><AdminField label="Image (URL)" name="image_url" /><AdminField label="Lien (URL)" name="destination_url" /><div className="grid grid-cols-2 gap-3"><AdminField label="Début" name="starts_at" type="date" required /><AdminField label="Fin" name="ends_at" type="date" required /></div><div className="lg:col-span-3 flex items-center gap-3"><button className="btn-primary"><Plus className="h-4 w-4" />Ajouter l’annonce</button>{saved && <span className="text-sm text-accent-700" role="status">Annonce enregistrée.</span>}</div></form><Table headers={['Annonce', 'Prestataire', 'Plan', 'Position', 'Début', 'Fin', 'Statut', 'Action']} rows={(data?.listings ?? []).map((listing) => [listing.title ?? 'Annonce sponsorisée', listing.provider, listing.plan, listing.placement, listing.starts_at.slice(0, 10), listing.ends_at.slice(0, 10), listing.is_active ? 'Actif' : 'Inactif', <button key={listing.id} onClick={() => void toggle(listing.id, listing.is_active)} className="btn-outline px-3 py-1.5">{listing.is_active ? 'Désactiver' : 'Activer'}</button>])} /></div>;
 }
 
 export function AdminSettings() {

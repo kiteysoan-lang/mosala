@@ -51,6 +51,8 @@ export const cities: City[] = [
   { id: 'city2', name: 'Boma', province: 'Kongo-Central', country: 'RD Congo' },
   { id: 'city3', name: 'Mbanza-Ngungu', province: 'Kongo-Central', country: 'RD Congo' },
   { id: 'city4', name: 'Kinshasa', province: 'Kinshasa', country: 'RD Congo' },
+  { id: 'city5', name: 'Lubumbashi', province: 'Katanga', country: 'RD Congo' },
+  { id: 'city6', name: 'Kolwezi', province: 'Lualaba', country: 'RD Congo' },
 ];
 
 export const neighborhoods: Neighborhood[] = [

@@ -72,7 +72,7 @@ export function BecomeProviderPage() {
       <div className="bg-gradient-to-br from-accent-500 to-accent-600 text-white py-14">
         <div className="section text-center">
           <h1 className="font-display text-3xl font-bold text-white">Devenez prestataire sur MOSALA</h1>
-          <p className="mt-3 text-accent-50 max-w-2xl mx-auto">Développez votre clientèle à Matadi et partout au Kongo-Central. L'inscription est gratuite.</p>
+          <p className="mt-3 text-accent-50 max-w-2xl mx-auto">Développez votre clientèle partout en République démocratique du Congo. L'inscription est gratuite.</p>
           <div className="mt-6 flex justify-center gap-3">
             <Link to="/register" className="btn bg-white text-accent-600 hover:bg-accent-50">Créer mon compte <ArrowRight className="h-4 w-4" /></Link>
             <Link to="/abonnements" className="btn border border-white/30 text-white hover:bg-white/10">Voir les offres</Link>
@@ -143,7 +143,7 @@ export function AboutPage() {
 
           <h2 className="mt-8 font-display text-xl font-bold text-ink-700">Notre histoire</h2>
           <p className="mt-3 text-ink-600 leading-relaxed">
-            Lancé par Kongonect, MOSALA démarre son pilote à Matadi, dans la province du Kongo-Central. Notre objectif est de construire un écosystème de confiance entre clients et prestataires, avant de nous étendre à tout le pays.
+            Lancé par Kongonect, MOSALA démarre avec des provinces pilotes comprenant Kinshasa, le Kongo-Central, le Katanga et le Lualaba. Notre objectif est de construire un écosystème de confiance entre clients et prestataires dans toute la RD Congo.
           </p>
 
           <h2 className="mt-8 font-display text-xl font-bold text-ink-700">Nos valeurs</h2>

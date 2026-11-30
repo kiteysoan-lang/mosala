@@ -39,14 +39,14 @@ export function Footer() {
             <ul className="mt-4 space-y-3 text-sm text-primary-100">
               <li className="flex items-center gap-2"><Mail className="h-4 w-4" /> contact@mosala.cd</li>
               <li className="flex items-center gap-2"><Phone className="h-4 w-4" /> +243 890 000 000</li>
-              <li className="flex items-center gap-2"><MapPin className="h-4 w-4" /> Matadi, Kongo-Central, RDC</li>
+              <li className="flex items-center gap-2"><MapPin className="h-4 w-4" /> Kinshasa · Matadi · Lubumbashi · Kolwezi, RDC</li>
             </ul>
           </div>
         </div>
 
         <div className="mt-10 border-t border-primary-600 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-primary-200">
           <p>© {new Date().getFullYear()} Kongonect — Tous droits réservés.</p>
-          <p>Conçu à Matadi, pour la RDC.</p>
+          <p>Conçu pour toute la RDC.</p>
         </div>
       </div>
     </footer>

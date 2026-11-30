@@ -21,6 +21,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('phone');
 
   useEffect(() => {
     if (loading || !user) return;
@@ -48,7 +49,11 @@ export function LoginPage() {
     setSubmitting(true);
     const formData = new FormData(event.currentTarget);
     try {
-      await signIn(String(formData.get('email')), String(formData.get('password')));
+      await signIn(
+        String(formData.get(loginMethod === 'phone' ? 'phone' : 'email')).trim(),
+        String(formData.get('password')),
+        loginMethod,
+      );
     } catch (submitError: unknown) {
       setError(getErrorMessage(submitError));
     } finally {
@@ -77,13 +82,31 @@ export function LoginPage() {
           <p className="mt-1 text-sm text-ink-500">Accédez à votre espace client et prestataire.</p>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-ink-100 p-1">
+              <button type="button" onClick={() => setLoginMethod('phone')} className={`rounded-lg py-2 text-sm font-medium ${loginMethod === 'phone' ? 'bg-white text-primary-600 shadow-soft' : 'text-ink-500'}`}>
+                Téléphone
+              </button>
+              <button type="button" onClick={() => setLoginMethod('email')} className={`rounded-lg py-2 text-sm font-medium ${loginMethod === 'email' ? 'bg-white text-primary-600 shadow-soft' : 'text-ink-500'}`}>
+                Email
+              </button>
+            </div>
+            {loginMethod === 'phone' ? (
             <div>
-              <label className="label">Email</label>
+              <label className="label">Numéro de téléphone</label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
-                <input type="email" name="email" autoComplete="email" required className="input pl-9" placeholder="vous@email.com" />
+                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+                <input type="tel" name="phone" autoComplete="tel" required className="input pl-9" placeholder="+243 890 000 000" />
               </div>
             </div>
+            ) : (
+              <div>
+                <label className="label">Email</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+                  <input type="email" name="email" autoComplete="email" required className="input pl-9" placeholder="vous@email.com" />
+                </div>
+              </div>
+            )}
             <div>
               <label className="label">Mot de passe</label>
               <div className="relative">
@@ -144,6 +167,7 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmationRequired, setConfirmationRequired] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [registerMethod, setRegisterMethod] = useState<'email' | 'phone'>('phone');
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -152,13 +176,14 @@ export function RegisterPage() {
     const formData = new FormData(event.currentTarget);
     try {
       const result = await signUp(
-        String(formData.get('email')),
+        String(formData.get(registerMethod === 'phone' ? 'phone' : 'email')).trim(),
         String(formData.get('password')),
         {
           first_name: String(formData.get('first_name')),
           last_name: String(formData.get('last_name')),
           phone: String(formData.get('phone')),
-        }
+        },
+        registerMethod,
       );
       if (result.needsEmailConfirmation) setConfirmationRequired(true);
       else navigate(isProvider ? '/provider' : '/client', { replace: true });
@@ -203,7 +228,7 @@ export function RegisterPage() {
 
           {confirmationRequired ? (
             <div className="mt-6 rounded-xl bg-accent-50 p-4 text-sm text-accent-800" role="status">
-              Votre compte a été créé. Vérifiez votre boîte mail pour confirmer votre adresse avant de vous connecter.
+              Votre compte a été créé. Vérifiez votre email ou votre téléphone pour confirmer votre inscription avant de vous connecter.
             </div>
           ) : <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -219,13 +244,15 @@ export function RegisterPage() {
                 <input name="last_name" autoComplete="family-name" required className="input" placeholder="Kabongo" />
               </div>
             </div>
-            <div>
-              <label className="label">Email</label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
-                <input type="email" name="email" autoComplete="email" required className="input pl-9" placeholder="vous@email.com" />
-              </div>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-ink-100 p-1">
+              <button type="button" onClick={() => setRegisterMethod('phone')} className={`rounded-lg py-2 text-sm font-medium ${registerMethod === 'phone' ? 'bg-white text-primary-600 shadow-soft' : 'text-ink-500'}`}>
+                Avec téléphone
+              </button>
+              <button type="button" onClick={() => setRegisterMethod('email')} className={`rounded-lg py-2 text-sm font-medium ${registerMethod === 'email' ? 'bg-white text-primary-600 shadow-soft' : 'text-ink-500'}`}>
+                Avec email
+              </button>
             </div>
+            {registerMethod === 'phone' ? (
             <div>
               <label className="label">Téléphone (WhatsApp)</label>
               <div className="relative">
@@ -233,6 +260,15 @@ export function RegisterPage() {
                 <input name="phone" type="tel" autoComplete="tel" required className="input pl-9" placeholder="+243 890 000 000" />
               </div>
             </div>
+            ) : (
+            <div>
+              <label className="label">Email</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+                <input type="email" name="email" autoComplete="email" required className="input pl-9" placeholder="vous@email.com" />
+              </div>
+            </div>
+            )}
             <div>
               <label className="label">Mot de passe</label>
               <div className="relative">
@@ -274,7 +310,7 @@ export function RegisterPage() {
       <div className="hidden lg:flex flex-1 bg-accent-600 text-white p-12 flex-col justify-center">
         <div className="max-w-md">
           <h2 className="font-display text-3xl font-bold">Rejoignez MOSALA</h2>
-          <p className="mt-4 text-accent-50">La marketplace des services professionnels à Matadi et dans tout le Kongo-Central.</p>
+          <p className="mt-4 text-accent-50">La marketplace des services professionnels dans toute la République démocratique du Congo.</p>
           <ul className="mt-8 space-y-3">
             {['Inscription gratuite', 'Aucune carte bancaire requise', 'Profil vérifiable', 'Bascule client / prestataire'].map((f) => (
               <li key={f} className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-white" /> {f}</li>
